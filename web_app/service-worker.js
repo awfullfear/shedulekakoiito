@@ -1,9 +1,9 @@
-const CACHE_NAME = 'mabiu-schedule-v14';
+const CACHE_NAME = 'mabiu-schedule-v15';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
-  './style.css?v=14',
-  './app.js?v=14',
+  './style.css?v=15',
+  './app.js?v=15',
   './manifest.json',
   './favicon.svg',
   './icon-192.png',
