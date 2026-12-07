@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mabiu-schedule-v15';
+const CACHE_NAME = 'mabiu-schedule-v16';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
