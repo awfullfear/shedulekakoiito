@@ -737,6 +737,12 @@ function spawnSingleFloatingEmoji(theme, gen, opts = {}) {
     popFloatingEmoji(item, theme, gen);
   });
 
+  el.addEventListener('touchstart', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    popFloatingEmoji(item, theme, gen);
+  }, { passive: false });
+
   activeFloatingEmojis.push(item);
   themeDecorations.appendChild(el);
 }

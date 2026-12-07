@@ -1407,15 +1407,17 @@ html[data-emojis="off"] .status-fallback-icon {
 .floating-emoji {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 46px;
-  height: 46px;
+  width: 56px;
+  height: 56px;
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: auto;
   cursor: pointer;
   user-select: none;
+  -webkit-user-select: none;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   border-radius: 50%;
   transition: background-color 0.2s ease;
 }
