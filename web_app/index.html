@@ -20,7 +20,7 @@
   <link rel="manifest" href="./manifest.json">
 
   <!-- Styles -->
-  <link rel="stylesheet" href="./style.css?v=18">
+  <link rel="stylesheet" href="./style.css?v=19">
 </head>
 <body>
   <div class="app-container">
@@ -200,20 +200,17 @@
           <div class="settings-section">
             <div class="settings-section-header">
               <span class="settings-section-title">Что нового</span>
-              <span class="changelog-pill">v18 · 13.12</span>
+              <span class="changelog-pill">v19 · 13.12</span>
             </div>
             <div class="settings-card changelog-card">
               <div class="changelog-entry current">
                 <div class="changelog-entry-header">
-                  <span class="changelog-version-tag">v18</span>
+                  <span class="changelog-version-tag">v19</span>
                   <span class="changelog-date">13 декабря 2026</span>
                   <span class="changelog-current-badge">Актуально</span>
                 </div>
                 <ul class="changelog-list">
-                  <li>Исправлена загрузка расписания. Пары привязаны к своей группе, подгруппе и дате. Восстановлено расписание для 30 групп.</li>
-                  <li>Расписание автоматически обновляется из файлов на Яндекс.Диске.</li>
-                  <li>На телефоне настройки теперь прокручиваются до конца. Синхронизация и список изменений видны целиком.</li>
-                  <li>Из настроек убрана ручная загрузка Excel.</li>
+                  <li>В настройках появилась «Тестовая тема» в стиле бумажного ежедневника. Вернуться к прежнему оформлению можно через выбор темы.</li>
                 </ul>
               </div>
 
@@ -225,6 +222,18 @@
                   </svg>
                 </summary>
                 <div class="changelog-archive-content">
+                  <div class="changelog-entry">
+                    <div class="changelog-entry-header">
+                      <span class="changelog-version-tag">v18</span>
+                      <span class="changelog-date">13 декабря 2026</span>
+                    </div>
+                    <ul class="changelog-list">
+                      <li>Исправлена загрузка расписания. Пары привязаны к своей группе, подгруппе и дате. Восстановлено расписание для 30 групп.</li>
+                      <li>Расписание автоматически обновляется из файлов на Яндекс.Диске.</li>
+                      <li>На телефоне настройки теперь прокручиваются до конца. Синхронизация и список изменений видны целиком.</li>
+                      <li>Из настроек убрана ручная загрузка Excel.</li>
+                    </ul>
+                  </div>
                   <div class="changelog-entry">
                     <div class="changelog-entry-header">
                       <span class="changelog-version-tag">v16</span>
@@ -302,6 +311,6 @@
   <!-- SheetJS for parsing schedules on non-GitHub hosts -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- Main Application Logic -->
-  <script src="./app.js?v=18"></script>
+  <script src="./app.js?v=19"></script>
 </body>
 </html>

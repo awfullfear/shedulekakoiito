@@ -381,6 +381,15 @@ const THEMES = [
     floatingEmojis: ['❄️', '🧊', '⛄', '🌬️', '💎', '✨'],
     burstColors: ['#0ea5e9', '#38bdf8', '#bae6fd', '#0284c7'],
     sparkEmoji: '❄️'
+  },
+  {
+    id: 'planner',
+    name: 'Тестовая тема',
+    emoji: '📓',
+    color: '#253d33',
+    desc: 'Бумажный ежедневник с отдельной панелью дат на широком экране',
+    floatingEmojis: ['📓', '✏️', '🍃'],
+    burstColors: ['#253d33', '#a13d2a', '#d2ad71']
   }
 ];
 
