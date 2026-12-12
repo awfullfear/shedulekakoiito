@@ -1362,6 +1362,10 @@ function refreshExams() {
   return examRequest;
 }
 
+function isExamGroup26(group) {
+  return /(?:^|[^0-9])26\s*\//.test(group);
+}
+
 function examGroupParts(group) {
   const name = String(group || '').trim();
   const part = name.match(/^(.*?)(?:,\s*подгруппа\s*(\d+)|\s+(\d+)\s+подгруппа)$/i);
@@ -1373,6 +1377,7 @@ function examsForGroup(group) {
   const targets = /,\s*подгруппа\s*\d+$/i.test(group) ? [group] : group.split(/[,;]/);
   const parts = targets.map(examGroupParts);
   return Object.entries(examData.groups).flatMap(([sourceGroup, exams]) => {
+    if (!isExamGroup26(sourceGroup)) return [];
     const [base, subgroup] = examGroupParts(sourceGroup);
     if (!parts.some(([target, targetSubgroup]) => base === target && (!subgroup || subgroup === targetSubgroup))) return [];
     return exams.map(exam => ({ ...exam, sourceGroup, isExam: true, pairNumber: exam.lessonType }));
@@ -1403,8 +1408,10 @@ function renderExams() {
   if (examGroupSelect.dataset.signature !== examData.sourceSignature) {
     const selected = examGroupSelect.value;
     examGroupSelect.replaceChildren(new Option('Моя группа', ''));
-    for (const group of Object.keys(examData.groups)) examGroupSelect.add(new Option(group, group));
-    examGroupSelect.value = Object.hasOwn(examData.groups, selected) ? selected : '';
+    for (const group of Object.keys(examData.groups).filter(isExamGroup26)) {
+      examGroupSelect.add(new Option(group, group));
+    }
+    examGroupSelect.value = Object.hasOwn(examData.groups, selected) && isExamGroup26(selected) ? selected : '';
     examGroupSelect.dataset.signature = examData.sourceSignature;
   }
   examGroupSelect.options[0].textContent = currentGroup ? 'Моя группа · ' + currentGroup : 'Выберите группу';

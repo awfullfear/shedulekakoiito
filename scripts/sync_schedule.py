@@ -422,6 +422,9 @@ def parse_exam_workbook(file_path):
                 except (TypeError, ValueError) as error:
                     raise ValueError(f'{sheet.name}, row {row + 1}: {error}') from error
 
+                if not re.search(r"(?<!\d)26\s*/", exam_cell_text(group)):
+                    continue
+
                 display_subject = re.sub(r'\s+\([^()]*Д\s*№\s*\d+[^()]*\)$', '', exam_cell_text(subject), flags=re.I)
                 entry = {
                     'date': date_value,
@@ -453,7 +456,7 @@ def sync_exams(items):
         print('No full-time exam workbook found; keeping the last published exams.')
         return
 
-    signature = f"{source['name']}|{source.get('modified') or ''}"
+    signature = f"{source['name']}|{source.get('modified') or ''}|cohort26"
     try:
         with open(EXAMS_JSON_PATH, encoding='utf-8') as existing:
             saved = json.load(existing)
