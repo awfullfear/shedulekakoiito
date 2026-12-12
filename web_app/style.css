@@ -918,6 +918,26 @@ html[data-emojis="off"] .status-fallback-icon {
 }
 
 /* Settings Modal Styles */
+#settingsModal .modal-sheet {
+  max-height: 90vh;
+  max-height: calc(100dvh - max(16px, env(safe-area-inset-top)));
+  padding-bottom: 0;
+  overflow: hidden;
+}
+
+#settingsModal .modal-header {
+  flex-shrink: 0;
+}
+
+.settings-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
 .settings-section {
   margin-bottom: 20px;
 }
@@ -972,40 +992,6 @@ html[data-emojis="off"] .status-fallback-icon {
   background-color: transparent;
   color: var(--text-main);
   border: 1px solid var(--border);
-}
-
-.file-dropzone {
-  border: 2px dashed var(--border);
-  border-radius: 12px;
-  padding: 20px 14px;
-  text-align: center;
-  cursor: pointer;
-  background-color: var(--surface);
-  transition: border-color 0.2s ease, background-color 0.2s ease;
-}
-
-.file-dropzone:hover, .file-dropzone.dragover {
-  border-color: var(--primary);
-  background-color: var(--primary-light);
-}
-
-.file-dropzone-icon {
-  width: 32px;
-  height: 32px;
-  color: var(--primary);
-  margin-bottom: 8px;
-}
-
-.file-dropzone-text {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-main);
-}
-
-.file-dropzone-subtext {
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-top: 4px;
 }
 
 .settings-info-text {

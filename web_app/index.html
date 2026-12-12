@@ -20,7 +20,7 @@
   <link rel="manifest" href="./manifest.json">
 
   <!-- Styles -->
-  <link rel="stylesheet" href="./style.css?v=16">
+  <link rel="stylesheet" href="./style.css?v=18">
 </head>
 <body>
   <div class="app-container">
@@ -50,7 +50,7 @@
             <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path>
           </svg>
         </button>
-        <button id="settingsBtn" class="icon-btn" type="button" title="Настройки и файлы" aria-label="Настройки">
+        <button id="settingsBtn" class="icon-btn" type="button" title="Настройки" aria-label="Настройки">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
@@ -136,11 +136,11 @@
       </div>
     </div>
 
-    <!-- Settings & Manual Upload Modal Sheet -->
+    <!-- Settings Modal Sheet -->
     <div id="settingsModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-sheet">
         <div class="modal-header">
-          <h2 id="settingsModalTitle" class="modal-title">Настройки и файлы</h2>
+          <h2 id="settingsModalTitle" class="modal-title">Настройки</h2>
           <button id="closeSettingsModalBtn" class="close-btn" type="button" aria-label="Закрыть">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -149,146 +149,133 @@
           </button>
         </div>
 
-        <!-- Theme Selection -->
-        <div class="settings-section">
-          <div class="settings-section-title">Тема оформления</div>
-          <div id="themeGrid" class="theme-grid">
-            <!-- Rendered dynamically by app.js -->
-          </div>
-          <label class="settings-toggle-card" for="emojisToggle">
-            <div class="settings-toggle-info">
-              <span class="settings-toggle-title">Показывать смайлики</span>
-              <span class="settings-toggle-subtext">Плавающие и декоративные смайлики темы</span>
+        <div class="settings-content" tabindex="0" role="region" aria-labelledby="settingsModalTitle">
+          <!-- Theme Selection -->
+          <div class="settings-section">
+            <div class="settings-section-title">Тема оформления</div>
+            <div id="themeGrid" class="theme-grid">
+              <!-- Rendered dynamically by app.js -->
             </div>
-            <span class="toggle-switch">
-              <input type="checkbox" id="emojisToggle" checked>
-              <span class="toggle-slider" aria-hidden="true"></span>
-            </span>
-          </label>
-        </div>
-
-        <!-- Manual File Upload -->
-        <div class="settings-section">
-          <div class="settings-section-title">Ручная загрузка XLSX</div>
-          <input type="file" id="xlsxFileInput" accept=".xlsx,.xls" style="display: none;">
-          <div id="dropzone" class="file-dropzone" role="button" tabindex="0">
-            <svg class="file-dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="17 8 12 3 7 8"></polyline>
-              <line x1="12" y1="3" x2="12" y2="15"></line>
-            </svg>
-            <div class="file-dropzone-text">Нажмите или перетащите файл .xlsx</div>
-            <div class="file-dropzone-subtext">Файл будет разобран прямо на телефоне</div>
-          </div>
-        </div>
-
-        <!-- Yandex Disk Sync -->
-        <div class="settings-section">
-          <div class="settings-section-title">Синхронизация с Яндекс.Диском</div>
-          <div class="settings-card">
-            <div class="settings-row">
-              <span>Источник:</span>
-              <strong id="diskSourceLabel" style="font-size: 12px; color: var(--primary);">7XafcYMVe1ec7g</strong>
-            </div>
-            <div class="settings-row">
-              <span>Файл:</span>
-              <span id="currentFileName" style="font-size: 13px;">Загрузка...</span>
-            </div>
-            <div class="settings-row">
-              <span>Обновлено:</span>
-              <span id="lastUpdatedLabel" style="font-size: 12px; color: var(--text-muted);">-</span>
-            </div>
-            <button id="syncNowBtn" class="settings-btn" type="button">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path>
-              </svg>
-              Проверить Яндекс.Диск сейчас
-            </button>
-            <button id="resetScheduleBtn" class="settings-btn secondary" type="button">
-              Сбросить к исходному расписанию
-            </button>
-          </div>
-        </div>
-
-        <!-- Changelog / Updates Section -->
-        <div class="settings-section">
-          <div class="settings-section-header">
-            <span class="settings-section-title">Что нового</span>
-            <span class="changelog-pill">v16 · 07.12</span>
-          </div>
-          <div class="settings-card changelog-card">
-            <div class="changelog-entry current">
-              <div class="changelog-entry-header">
-                <span class="changelog-version-tag">v16</span>
-                <span class="changelog-date">7 декабря 2026</span>
-                <span class="changelog-current-badge">Актуально</span>
+            <label class="settings-toggle-card" for="emojisToggle">
+              <div class="settings-toggle-info">
+                <span class="settings-toggle-title">Показывать смайлики</span>
+                <span class="settings-toggle-subtext">Плавающие и декоративные смайлики темы</span>
               </div>
-              <ul class="changelog-list">
-                <li>Загружено расписание на неделю 7–13 декабря из актуального файла.</li>
-                <li>Обновлены аудитории и пары для всех групп, включая ЛОМО26/СО.</li>
-                <li>Исправлена работа смайликов: теперь лопаются при нажатии даже после перерисовки расписания.</li>
-              </ul>
-            </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="emojisToggle" checked>
+                <span class="toggle-slider" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
 
-            <details class="changelog-archive">
-              <summary class="changelog-archive-summary">
-                <span>Предыдущие обновления</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="6 9 12 15 18 9"></polyline>
+          <!-- Yandex Disk Sync -->
+          <div class="settings-section">
+            <div class="settings-section-title">Синхронизация с Яндекс.Диском</div>
+            <div class="settings-card">
+              <div class="settings-row">
+                <span>Источник:</span>
+                <strong id="diskSourceLabel" style="font-size: 12px; color: var(--primary);">7XafcYMVe1ec7g</strong>
+              </div>
+              <div class="settings-row">
+                <span>Файл:</span>
+                <span id="currentFileName" style="font-size: 13px;">Загрузка...</span>
+              </div>
+              <div class="settings-row">
+                <span>Обновлено:</span>
+                <span id="lastUpdatedLabel" style="font-size: 12px; color: var(--text-muted);">-</span>
+              </div>
+              <button id="syncNowBtn" class="settings-btn" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path>
                 </svg>
-              </summary>
-              <div class="changelog-archive-content">
-                <div class="changelog-entry">
-                  <div class="changelog-entry-header">
-                    <span class="changelog-version-tag">v15</span>
-                    <span class="changelog-date">30 ноября 2026</span>
-                  </div>
-                  <ul class="changelog-list">
-                    <li>Загружено новое расписание на неделю 30.11–05.12 (<code>30.11-05.12.xlsx</code>).</li>
-                    <li>Улучшен дизайн на мобильных: матовое стекло в шапке и карточках, фоновое свечение темы для iOS/Android.</li>
-                    <li>Сохранена история пар за предыдущую неделю (23.11–28.11).</li>
-                  </ul>
-                </div>
-                <div class="changelog-entry">
-                  <div class="changelog-entry-header">
-                    <span class="changelog-version-tag">v13</span>
-                    <span class="changelog-date">19 ноября 2026</span>
-                  </div>
-                  <ul class="changelog-list">
-                    <li>Исправлено отображение аудиторий для пар по языкознанию и истории.</li>
-                    <li>Автоматический сброс устаревшего кэша расписания в браузере.</li>
-                    <li>Очистка лишних точек в ФИО преподавателей.</li>
-                  </ul>
-                </div>
-                <div class="changelog-entry">
-                  <div class="changelog-entry-header">
-                    <span class="changelog-version-tag">v12</span>
-                    <span class="changelog-date">18 ноября 2026</span>
-                  </div>
-                  <ul class="changelog-list">
-                    <li>Сохранение расписания на 7 дней (прошедшие дни не пропадают при обновлении).</li>
-                    <li>Опция отключения смайликов темы в настройках.</li>
-                    <li>Удаление пометок (Лекция) и (Практика) из названий предметов.</li>
-                  </ul>
-                </div>
-                <div class="changelog-entry">
-                  <div class="changelog-entry-header">
-                    <span class="changelog-version-tag">v11</span>
-                    <span class="changelog-date">17 ноября 2026</span>
-                  </div>
-                  <ul class="changelog-list">
-                    <li>Автопереход на ячейку сегодняшнего дня при открытии расписания.</li>
-                    <li>Серое затемнение завершённых пар прошлых дней.</li>
-                  </ul>
-                </div>
-              </div>
-            </details>
+                Проверить Яндекс.Диск сейчас
+              </button>
+              <button id="resetScheduleBtn" class="settings-btn secondary" type="button">
+                Сбросить к исходному расписанию
+              </button>
+            </div>
           </div>
-        </div>
 
-        <!-- Info / Add to Home screen tip -->
-        <div class="settings-info-text">
-          💡 <strong>Для iPhone:</strong> Нажмите кнопку «Поделиться» (квадрат со стрелкой вверх) в Safari и выберите <strong>«На экран Домой»</strong>, чтобы открывать расписание как приложение без рамок браузера.
+          <!-- Changelog / Updates Section -->
+          <div class="settings-section">
+            <div class="settings-section-header">
+              <span class="settings-section-title">Что нового</span>
+              <span class="changelog-pill">v16 · 07.12</span>
+            </div>
+            <div class="settings-card changelog-card">
+              <div class="changelog-entry current">
+                <div class="changelog-entry-header">
+                  <span class="changelog-version-tag">v16</span>
+                  <span class="changelog-date">7 декабря 2026</span>
+                  <span class="changelog-current-badge">Актуально</span>
+                </div>
+                <ul class="changelog-list">
+                  <li>Загружено расписание на неделю 7–13 декабря из актуального файла.</li>
+                  <li>Обновлены аудитории и пары для всех групп, включая ЛОМО26/СО.</li>
+                  <li>Исправлена работа смайликов: теперь лопаются при нажатии даже после перерисовки расписания.</li>
+                </ul>
+              </div>
+
+              <details class="changelog-archive">
+                <summary class="changelog-archive-summary">
+                  <span>Предыдущие обновления</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </summary>
+                <div class="changelog-archive-content">
+                  <div class="changelog-entry">
+                    <div class="changelog-entry-header">
+                      <span class="changelog-version-tag">v15</span>
+                      <span class="changelog-date">30 ноября 2026</span>
+                    </div>
+                    <ul class="changelog-list">
+                      <li>Загружено новое расписание на неделю 30.11–05.12 (<code>30.11-05.12.xlsx</code>).</li>
+                      <li>Улучшен дизайн на мобильных: матовое стекло в шапке и карточках, фоновое свечение темы для iOS/Android.</li>
+                      <li>Сохранена история пар за предыдущую неделю (23.11–28.11).</li>
+                    </ul>
+                  </div>
+                  <div class="changelog-entry">
+                    <div class="changelog-entry-header">
+                      <span class="changelog-version-tag">v13</span>
+                      <span class="changelog-date">19 ноября 2026</span>
+                    </div>
+                    <ul class="changelog-list">
+                      <li>Исправлено отображение аудиторий для пар по языкознанию и истории.</li>
+                      <li>Автоматический сброс устаревшего кэша расписания в браузере.</li>
+                      <li>Очистка лишних точек в ФИО преподавателей.</li>
+                    </ul>
+                  </div>
+                  <div class="changelog-entry">
+                    <div class="changelog-entry-header">
+                      <span class="changelog-version-tag">v12</span>
+                      <span class="changelog-date">18 ноября 2026</span>
+                    </div>
+                    <ul class="changelog-list">
+                      <li>Сохранение расписания на 7 дней (прошедшие дни не пропадают при обновлении).</li>
+                      <li>Опция отключения смайликов темы в настройках.</li>
+                      <li>Удаление пометок (Лекция) и (Практика) из названий предметов.</li>
+                    </ul>
+                  </div>
+                  <div class="changelog-entry">
+                    <div class="changelog-entry-header">
+                      <span class="changelog-version-tag">v11</span>
+                      <span class="changelog-date">17 ноября 2026</span>
+                    </div>
+                    <ul class="changelog-list">
+                      <li>Автопереход на ячейку сегодняшнего дня при открытии расписания.</li>
+                      <li>Серое затемнение завершённых пар прошлых дней.</li>
+                    </ul>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <!-- Info / Add to Home screen tip -->
+          <div class="settings-info-text">
+            💡 <strong>Для iPhone:</strong> Нажмите кнопку «Поделиться» (квадрат со стрелкой вверх) в Safari и выберите <strong>«На экран Домой»</strong>, чтобы открывать расписание как приложение без рамок браузера.
+          </div>
         </div>
       </div>
     </div>
@@ -300,9 +287,9 @@
   <!-- Interactive Themed Floating Decorations (outside app-container for correct z-index) -->
   <div id="themeDecorations" class="theme-decorations" aria-hidden="true"></div>
 
-  <!-- SheetJS for local parsing of .xlsx on client -->
+  <!-- SheetJS for parsing schedules on non-GitHub hosts -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- Main Application Logic -->
-  <script src="./app.js?v=17"></script>
+  <script src="./app.js?v=18"></script>
 </body>
 </html>

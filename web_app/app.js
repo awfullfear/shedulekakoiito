@@ -443,8 +443,6 @@ const groupList = document.getElementById('groupList');
 
 const settingsModal = document.getElementById('settingsModal');
 const closeSettingsModalBtn = document.getElementById('closeSettingsModalBtn');
-const dropzone = document.getElementById('dropzone');
-const xlsxFileInput = document.getElementById('xlsxFileInput');
 const syncNowBtn = document.getElementById('syncNowBtn');
 const resetScheduleBtn = document.getElementById('resetScheduleBtn');
 const currentFileNameLabel = document.getElementById('currentFileName');
@@ -1598,7 +1596,7 @@ function setGroup(groupName) {
   showToast(`Выбрано направление: ${groupName}`);
 }
 
-// --- Settings & Manual XLSX Upload ---
+// --- Settings ---
 
 function openSettingsModal() {
   updateSettingsLabels();
@@ -1607,80 +1605,6 @@ function openSettingsModal() {
 
 function closeSettingsModal() {
   settingsModal.classList.remove('open');
-}
-
-function setupDropzone() {
-  dropzone.addEventListener('click', () => {
-    xlsxFileInput.click();
-  });
-
-  dropzone.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    dropzone.classList.add('dragover');
-  });
-
-  dropzone.addEventListener('dragleave', () => {
-    dropzone.classList.remove('dragover');
-  });
-
-  dropzone.addEventListener('drop', (e) => {
-    e.preventDefault();
-    dropzone.classList.remove('dragover');
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      handleManualFile(e.dataTransfer.files[0]);
-    }
-  });
-
-  xlsxFileInput.addEventListener('change', (e) => {
-    if (e.target.files && e.target.files.length > 0) {
-      handleManualFile(e.target.files[0]);
-    }
-  });
-}
-
-async function handleManualFile(file) {
-  if (!file.name.match(/\.(xlsx|xls)$/i)) {
-    showToast('Пожалуйста, выберите файл Excel (.xlsx или .xls)');
-    return;
-  }
-
-  showToast('Чтение и разбор файла...');
-  try {
-    const arrayBuffer = await file.arrayBuffer();
-    const parsedData = parseWorkbookClient(arrayBuffer, file.name);
-
-    if (!parsedData || !parsedData.groups || parsedData.groups.length === 0) {
-      throw new Error('В файле не найдено групп набора 26');
-    }
-
-    const normalizedIncoming = pruneScheduleData(normalizeScheduleData(parsedData));
-    scheduleData = mergeScheduleData(scheduleData, normalizedIncoming);
-    scheduleData.fileName = parsedData.fileName;
-    scheduleData.lastUpdated = Date.now();
-    scheduleData.sourceSignature = `manual:${file.name}:${file.lastModified || Date.now()}`;
-    saveScheduleDataSafe(scheduleData);
-
-    // Validate previously selected group (do not auto-pick if unset)
-    if (currentGroup && !scheduleData.groups.includes(currentGroup)) {
-      currentGroup = null;
-      localStorage.removeItem('mabiu_group');
-      updateGroupLabelUI();
-    }
-
-    updateSettingsLabels();
-    selectedDateStr = getTodayDateStr();
-    setupDaysCarousel(true);
-    renderLessons();
-    updateTickerOnce();
-    closeSettingsModal();
-    showToast(`Файл «${file.name}» успешно загружен!`);
-    if (!currentGroup) {
-      openGroupModal({ autoFocus: false });
-    }
-  } catch (err) {
-    console.error('Manual parse error:', err);
-    showToast(`Ошибка разбора файла: ${err.message || 'Неверный формат'}`);
-  }
 }
 
 // Client-Side SheetJS Parser with Auto Date Correction
@@ -2021,8 +1945,6 @@ async function checkYandexDiskUpdates(isManual = false) {
 
   try {
     const nextSchedule = IS_GITHUB_PAGES ? await loadPublishedSchedule() : await loadLiveSchedule();
-    if (IS_GITHUB_PAGES && scheduleData?.sourceSignature?.startsWith('manual:') &&
-        nextSchedule.lastUpdated <= scheduleData.lastUpdated && !isManual) return;
     if (IS_GITHUB_PAGES && nextSchedule.lastUpdated === scheduleData?.lastUpdated &&
         nextSchedule.sourceSignature === scheduleData?.sourceSignature) {
       if (isManual) showToast('Расписание уже актуально');
@@ -2335,7 +2257,6 @@ function setupEventListeners() {
     }
   });
 
-  setupDropzone();
   setupSwipeGestures();
 
   // Auto-check for updates when tab becomes visible or app is unlocked
