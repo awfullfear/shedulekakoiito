@@ -24,12 +24,13 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB_APP_DIR = os.path.join(ROOT_DIR, 'web_app')
 SCHEDULE_JSON_PATH = os.path.join(WEB_APP_DIR, 'schedule.json')
 DATA_SCHEDULE_JSON_PATH = os.path.join(WEB_APP_DIR, 'data', 'schedule.json')
+EXAMS_JSON_PATH = os.path.join(WEB_APP_DIR, 'data', 'exams.json')
 
 def _find_curl():
     import shutil
     return shutil.which('curl') or shutil.which('curl.exe') or 'curl'
 
-def fetch_yandex_disk_items():
+def fetch_yandex_disk_items(extensions=('.xlsx',)):
     api_url = f'https://cloud-api.yandex.net/v1/disk/public/resources?public_key={urllib.parse.quote(PUBLIC_KEY, safe="")}&limit=100'
     data = None
     curl_bin = _find_curl()
@@ -56,7 +57,7 @@ def fetch_yandex_disk_items():
     if not data:
         raise RuntimeError('Could not read the public Yandex.Disk folder')
     items = data.get('_embedded', {}).get('items', [])
-    xlsx_items = [it for it in items if it.get('name', '').lower().endswith('.xlsx') and it.get('file')]
+    xlsx_items = [it for it in items if it.get('name', '').lower().endswith(extensions) and it.get('file')]
     xlsx_items.sort(key=lambda x: x.get('modified', ''), reverse=True)
     return xlsx_items
 
@@ -381,10 +382,110 @@ def parse_workbook(file_path, file_name):
         'schedules': schedules
     }
 
+def exam_cell_text(value):
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return ' '.join(str(value).split())
+
+
+def parse_exam_workbook(file_path):
+    import xlrd
+
+    header_names = ('группа', 'дата', 'время', 'аудитория', 'дисциплина', 'вид мероприятия', 'преподаватель')
+    workbook = xlrd.open_workbook(file_path, on_demand=True)
+    by_group = {}
+    try:
+        for sheet in workbook.sheets():
+            for row in range(min(sheet.nrows, 30)):
+                headers = [exam_cell_text(value).casefold() for value in sheet.row_values(row)]
+                if all(name in headers for name in header_names):
+                    break
+            else:
+                continue
+            columns = [headers.index(name) for name in header_names]
+            for row in range(row + 1, sheet.nrows):
+                group, date, time, room, subject, kind, teacher = [sheet.cell_value(row, col) for col in columns]
+                if not any((group, date, time, subject)):
+                    continue
+                try:
+                    date_value = (xlrd.xldate_as_datetime(date, workbook.datemode).date().isoformat()
+                                  if isinstance(date, (float, int)) else parse_date(date))
+                    if isinstance(time, (float, int)):
+                        if not 0 <= time < 1:
+                            raise ValueError('invalid time')
+                        minutes = round(time * 24 * 60)
+                        time_value = f'{minutes // 60:02d}:{minutes % 60:02d}'
+                    else:
+                        time_value = datetime.datetime.strptime(exam_cell_text(time).replace('.', ':'), '%H:%M').strftime('%H:%M')
+                    if not group or not date_value or not subject:
+                        raise ValueError('missing group, date or subject')
+                except (TypeError, ValueError) as error:
+                    raise ValueError(f'{sheet.name}, row {row + 1}: {error}') from error
+
+                display_subject = re.sub(r'\s+\([^()]*Д\s*№\s*\d+[^()]*\)$', '', exam_cell_text(subject), flags=re.I)
+                entry = {
+                    'date': date_value,
+                    'time': time_value,
+                    'subject': display_subject,
+                    'room': exam_cell_text(room),
+                    'teacher': exam_cell_text(teacher),
+                    'lessonType': 'Дифференцированный зачёт' if exam_cell_text(kind).upper() == 'ЗД' else 'Зачёт',
+                }
+                by_group.setdefault(exam_cell_text(group), []).append(entry)
+    finally:
+        workbook.release_resources()
+
+    if not by_group:
+        raise ValueError('No exam schedule rows found')
+    return {
+        group: sorted(exams, key=lambda exam: (exam['date'], exam['time'], exam['subject']))
+        for group, exams in sorted(by_group.items())
+    }
+
+
+def sync_exams(items):
+    import tempfile
+
+    source = next((item for item in items if item['name'].lower().endswith('.xls')
+                   and re.search(r'зач[её]т', item['name'], re.I)
+                   and re.search(r'\bочная\b', item['name'], re.I)), None)
+    if not source:
+        print('No full-time exam workbook found; keeping the last published exams.')
+        return
+
+    signature = f"{source['name']}|{source.get('modified') or ''}"
+    try:
+        with open(EXAMS_JSON_PATH, encoding='utf-8') as existing:
+            saved = json.load(existing)
+            if saved.get('sourceSignature') == signature and saved.get('groups'):
+                return
+    except (OSError, ValueError):
+        pass
+
+    with tempfile.TemporaryDirectory(prefix='mabiu_exams_') as temp_dir:
+        workbook_path = os.path.join(temp_dir, 'exams.xls')
+        download_file(source['file'], workbook_path)
+        groups = parse_exam_workbook(workbook_path)
+
+    temp_path = EXAMS_JSON_PATH + '.tmp'
+    with open(temp_path, 'w', encoding='utf-8', newline='\n') as output:
+        json.dump({'fileName': source['name'], 'sourceSignature': signature, 'groups': groups},
+                  output, ensure_ascii=False, indent=2)
+        output.write('\n')
+    os.replace(temp_path, EXAMS_JSON_PATH)
+    print(f'Exam schedule: {sum(map(len, groups.values()))} events for {len(groups)} groups.')
+
+
 def main():
     import tempfile, shutil
     print('Checking Yandex.Disk for new schedule files...')
-    items = fetch_yandex_disk_items()
+    files = fetch_yandex_disk_items(('.xlsx', '.xls'))
+    try:
+        sync_exams(files)
+    except Exception as error:
+        print(f'Exam schedule update failed; keeping existing exams: {error}', file=sys.stderr)
+    items = [item for item in files if item['name'].lower().endswith('.xlsx')
+             and not re.search(r'зач[её]т', item['name'], re.I)]
     if not items:
         raise RuntimeError('No .xlsx files found on Yandex.Disk')
 

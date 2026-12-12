@@ -1,9 +1,9 @@
-const CACHE_NAME = 'mabiu-schedule-v20';
+const CACHE_NAME = 'mabiu-schedule-v21';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
-  './style.css?v=20',
-  './app.js?v=20',
+  './style.css?v=21',
+  './app.js?v=21',
   './manifest.json',
   './favicon.svg',
   './icon-192.png',
@@ -44,7 +44,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Network-First for API and schedule.json: ALWAYS get latest schedule from network!
-  if (url.pathname.endsWith('/api/schedule') || url.pathname.endsWith('/schedule.json') || event.request.mode === 'navigate') {
+  if (url.pathname.endsWith('/api/schedule') || (url.pathname.endsWith('/schedule.json') || url.pathname.endsWith('/exams.json')) || event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
         .then((response) => {

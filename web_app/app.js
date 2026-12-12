@@ -402,7 +402,15 @@ let scheduleData = null;
 let currentGroup = storedGroupRaw || null;
 let currentTheme = getValidThemeId(localStorage.getItem('mabiu_theme'));
 let emojisEnabled = localStorage.getItem('mabiu_emojis_enabled') !== '0';
-let scheduleView = localStorage.getItem('mabiu_schedule_view') === 'week' ? 'week' : 'day';
+const savedScheduleView = localStorage.getItem('mabiu_schedule_view');
+let scheduleView = ['day', 'week', 'exams'].includes(savedScheduleView) ? savedScheduleView : 'day';
+let examData = null;
+let examStatus = 'loading';
+let examRequest = null;
+try {
+  const cachedExams = JSON.parse(localStorage.getItem('mabiu_exams'));
+  if (cachedExams?.groups && cachedExams.sourceSignature) examData = cachedExams;
+} catch (_) {}
 let selectedDateStr = getTodayDateStr();
 let tickerTimerId = null;
 
@@ -442,6 +450,10 @@ const todayJumpBtn = document.getElementById('todayJumpBtn');
 const daysCarousel = document.getElementById('daysCarousel');
 
 const dayViewBtn = document.getElementById('dayViewBtn');
+const examViewBtn = document.getElementById('examViewBtn');
+const examGroupSelect = document.getElementById('examGroupSelect');
+const examGroupFilter = document.getElementById('examGroupFilter');
+const daysSection = document.querySelector('.days-section');
 const weekViewBtn = document.getElementById('weekViewBtn');
 const weekNavigation = document.getElementById('weekNavigation');
 const previousWeekBtn = document.getElementById('previousWeekBtn');
@@ -1012,10 +1024,11 @@ async function initApp() {
   startLiveTicker();
 
   // Prompt user to pick direction immediately if not saved yet
-  if (!currentGroup) {
+  if (!currentGroup && scheduleView !== 'exams') {
     openGroupModal({ autoFocus: false });
   }
 
+  refreshExams();
   if (hadCachedSchedule || !IS_GITHUB_PAGES || scheduleData.fileName === 'default') {
     checkYandexDiskUpdates(false);
   }
@@ -1078,6 +1091,8 @@ function getSortedAvailableDates() {
       dateSet.add(d);
     }
   }
+
+  for (const exam of examsForGroup(currentGroup)) dateSet.add(exam.date);
 
   // Also include the surrounding days of current week (Monday to Sunday - full 7 days)
   const today = new Date();
@@ -1312,11 +1327,113 @@ function renderChangeMessages(messages) {
     messages.map(message => '<li>' + escapeHtml(message) + '</li>').join('') + '</ul>';
 }
 
-function renderWeek(groupDays, start) {
+function refreshExams() {
+  if (examRequest) return examRequest;
+  examRequest = (async () => {
+    try {
+      const response = await fetchWithTimeout('./data/exams.json', { cache: 'no-cache' });
+      if (!response.ok) throw new Error('Exams HTTP ' + response.status);
+      const data = await response.json();
+      if (!data.sourceSignature || !data.groups || !Object.values(data.groups).every(Array.isArray)) {
+        throw new Error('Invalid exam schedule');
+      }
+      if (examData?.sourceSignature === data.sourceSignature) {
+        examStatus = 'ready';
+        return;
+      }
+      examData = data;
+      examStatus = 'ready';
+      try {
+        localStorage.setItem('mabiu_exams', JSON.stringify(data));
+      } catch (_) {}
+      if (scheduleData) {
+        setupDaysCarousel();
+        renderLessons();
+        updateTickerOnce();
+      }
+    } catch (error) {
+      examStatus = examData ? 'ready' : 'error';
+      if (scheduleView === 'exams') renderLessons();
+      console.warn('Could not refresh exam schedule:', error);
+    } finally {
+      examRequest = null;
+    }
+  })();
+  return examRequest;
+}
+
+function examGroupParts(group) {
+  const name = String(group || '').trim();
+  const part = name.match(/^(.*?)(?:,\s*подгруппа\s*(\d+)|\s+(\d+)\s+подгруппа)$/i);
+  return part ? [comparableText(part[1]), part[2] || part[3]] : [comparableText(name), ''];
+}
+
+function examsForGroup(group) {
+  if (!group || !examData?.groups) return [];
+  const targets = /,\s*подгруппа\s*\d+$/i.test(group) ? [group] : group.split(/[,;]/);
+  const parts = targets.map(examGroupParts);
+  return Object.entries(examData.groups).flatMap(([sourceGroup, exams]) => {
+    const [base, subgroup] = examGroupParts(sourceGroup);
+    if (!parts.some(([target, targetSubgroup]) => base === target && (!subgroup || subgroup === targetSubgroup))) return [];
+    return exams.map(exam => ({ ...exam, sourceGroup, isExam: true, pairNumber: exam.lessonType }));
+  }).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+}
+
+function lessonStart(lesson) {
+  return parseLessonTimeInterval(lesson.time)?.startTimeStr || lesson.time || '';
+}
+
+function dayWithExams(groupDays, date, exams) {
+  const regular = groupDays[date] || [];
+  const onDate = exams.filter(exam => exam.date === date);
+  if (!onDate.length) return regular;
+  const normalizeSubject = value => comparableText(value).replace(/[.,;:!?]+$/, '');
+  const remaining = regular.filter(lesson => !onDate.some(exam =>
+    lessonStart(lesson) === exam.time &&
+    normalizeSubject(lessonSubject(lesson)) === normalizeSubject(exam.subject)));
+  return [...remaining, ...onDate].sort((a, b) => lessonStart(a).localeCompare(lessonStart(b)));
+}
+
+function renderExams() {
+  if (!examData) {
+    lessonsList.innerHTML = '<div class="empty-card"><div class="empty-title">' +
+      (examStatus === 'error' ? 'Не удалось загрузить зачёты' : 'Загружаем зачёты…') + '</div></div>';
+    return;
+  }
+  if (examGroupSelect.dataset.signature !== examData.sourceSignature) {
+    const selected = examGroupSelect.value;
+    examGroupSelect.replaceChildren(new Option('Моя группа', ''));
+    for (const group of Object.keys(examData.groups)) examGroupSelect.add(new Option(group, group));
+    examGroupSelect.value = Object.hasOwn(examData.groups, selected) ? selected : '';
+    examGroupSelect.dataset.signature = examData.sourceSignature;
+  }
+  examGroupSelect.options[0].textContent = currentGroup ? 'Моя группа · ' + currentGroup : 'Выберите группу';
+  const group = examGroupSelect.value || currentGroup;
+  const exams = examsForGroup(group);
+  if (!exams.length) {
+    lessonsList.innerHTML = '<div class="empty-card"><div class="empty-title">' +
+      (group ? 'Для этой группы зачётов в файле нет' : 'Выберите группу для просмотра зачётов') +
+      '</div></div>';
+    return;
+  }
+  const dates = [...new Set(exams.map(exam => exam.date))];
+  lessonsList.innerHTML = '<div class="week-days exams-list">' + dates.map(date =>
+    '<section class="week-day"><h3 class="exam-date">' + escapeHtml(formatDateToRu(date)) +
+    '</h3><ul class="week-lessons">' + exams.filter(exam => exam.date === date).map(exam =>
+      '<li class="week-lesson"><span class="week-time exam-time">' + escapeHtml(exam.time) +
+      '</span><div class="week-lesson-detail"><strong>' + escapeHtml(exam.subject) + '</strong>' +
+      '<span class="exam-type">' + escapeHtml(exam.lessonType) + '</span>' +
+      (exam.room ? '<span class="week-room">' + escapeHtml(exam.room) + '</span>' : '') +
+      (exam.teacher ? '<span class="week-room">' + escapeHtml(exam.teacher) + '</span>' : '') +
+      (exam.sourceGroup !== group ? '<span class="week-room">' + escapeHtml(exam.sourceGroup) + '</span>' : '') +
+      '</div></li>').join('') + '</ul></section>').join('') + '</div>';
+}
+
+function renderWeek(groupDays, start, exams) {
   const days = Array.from({ length: 7 }, (_, index) => shiftDateStr(start, index));
   const today = getTodayDateStr();
   lessonsList.innerHTML = '<div class="week-days">' + days.map(date => {
-    const lessons = groupDays[date] || [];
+    const lessons = dayWithExams(groupDays, date, exams);
     const changes = getDayChanges(date);
     const entries = lessons.map((lesson, index) => {
       const previous = parseLessonTimeInterval(lessons[index - 1]?.time);
@@ -1327,6 +1444,7 @@ function renderWeek(groupDays, start) {
       return gap + '<li class="week-lesson">' +
         '<span class="week-time">' + escapeHtml(lesson.time) + '</span>' +
         '<div class="week-lesson-detail"><strong>' + escapeHtml(lessonSubject(lesson)) + '</strong>' +
+        (lesson.isExam ? '<span class="exam-type">' + escapeHtml(lesson.lessonType) + '</span>' : '') +
         (lesson.room ? '<span class="week-room">' + escapeHtml(lesson.room) + '</span>' : '') +
         renderChangeMessages(messages) + '</div></li>';
     }).join('');
@@ -1344,9 +1462,13 @@ function renderWeek(groupDays, start) {
 
 function renderLessons() {
   const showWeek = scheduleView === 'week';
+  const showExams = scheduleView === 'exams';
   const weekStart = getWeekStart(selectedDateStr);
   const weekEnd = shiftDateStr(weekStart, 6);
-  dayViewBtn.setAttribute('aria-pressed', String(!showWeek));
+  dayViewBtn.setAttribute('aria-pressed', String(scheduleView === 'day'));
+  examViewBtn.setAttribute('aria-pressed', String(showExams));
+  examGroupFilter.hidden = !showExams;
+  daysSection.hidden = showExams;
   weekViewBtn.setAttribute('aria-pressed', String(showWeek));
   weekNavigation.hidden = !showWeek;
   if (showWeek) {
@@ -1355,13 +1477,17 @@ function renderLessons() {
     nextWeekBtn.disabled = dates[dates.length - 1] <= weekEnd;
   }
   const shortDate = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  dayHeadingText.textContent = showWeek
+  dayHeadingText.textContent = showExams ? 'Расписание зачётов' : showWeek
     ? shortDate.format(new Date(weekStart)) + ' — ' + shortDate.format(new Date(weekEnd))
     : formatDateToRu(selectedDateStr);
-  dayBadgeToday.style.display = !showWeek && selectedDateStr === getTodayDateStr() ? 'inline-block' : 'none';
+  dayBadgeToday.style.display = !showWeek && !showExams && selectedDateStr === getTodayDateStr() ? 'inline-block' : 'none';
 
   lessonsList.innerHTML = '';
 
+  if (showExams) {
+    renderExams();
+    return;
+  }
   if (!currentGroup) {
     lessonsList.innerHTML = `
       <div class="empty-card">
@@ -1385,11 +1511,12 @@ function renderLessons() {
 
   const groupSchedule = scheduleData?.schedules?.[currentGroup];
   const groupDays = groupSchedule?.days || {};
+  const exams = examsForGroup(currentGroup);
   if (showWeek) {
-    renderWeek(groupDays, weekStart);
+    renderWeek(groupDays, weekStart, exams);
     return;
   }
-  const lessons = groupDays[selectedDateStr] || [];
+  const lessons = dayWithExams(groupDays, selectedDateStr, exams);
   const changes = getDayChanges(selectedDateStr);
   const removed = renderChangeMessages(changes?.removed);
 
@@ -1424,6 +1551,7 @@ function renderLessons() {
     card.className = 'lesson-card';
     const messages = changes?.lessons[lessonChangeKey(lesson)];
     if (messages?.length) card.classList.add('lesson-changed');
+    if (lesson.isExam) card.classList.add('lesson-exam');
 
     const interval = parseLessonTimeInterval(lesson.time);
     if (interval) {
@@ -1459,7 +1587,8 @@ function renderLessons() {
         <div class="lesson-subject">${escapeHtml(lesson.cleanSubject || lesson.subject || 'Занятие')}</div>
       </div>
       <div class="lesson-badges-row">
-        ${lesson.lessonType ? `<span class="type-chip ${typeClass}">${escapeHtml(lesson.lessonType)}</span>` : ''}
+        ${lesson.lessonType && !lesson.isExam ? `<span class="type-chip ${typeClass}">${escapeHtml(lesson.lessonType)}</span>` : ''}
+        ${lesson.isExam && lesson.sourceGroup !== currentGroup ? `<span class="type-chip type-practice">${escapeHtml(lesson.sourceGroup)}</span>` : ''}
       </div>
       ${lesson.teacher ? `
         <div class="lesson-teacher">
@@ -1505,20 +1634,17 @@ function renderLessons() {
 
 function findNextDayWithLessons(fromDateStr) {
   if (!currentGroup) return null;
-  const groupSchedule = scheduleData?.schedules?.[currentGroup];
-  if (!groupSchedule?.days) return null;
-
-  const dates = Object.keys(groupSchedule.days).sort();
-  for (const d of dates) {
-    if (d > fromDateStr && groupSchedule.days[d].length > 0) {
-      const firstPair = groupSchedule.days[d][0];
-      const [y, m, day] = d.split('-').map(Number);
-      const dateObj = new Date(y, m - 1, day);
-      const daysOfWeek = ['воскресенье', 'понедельник', 'вторник', 'среду', 'четверг', 'пятницу', 'субботу'];
-      const dowName = daysOfWeek[dateObj.getDay()];
-      const timeStart = (firstPair.time || '').split(/[-–—]/)[0].trim().replace('.', ':');
-      return `Следующие пары в ${dowName} (${day}.${String(m).padStart(2, '0')}) к ${timeStart}`;
-    }
+  const groupDays = scheduleData?.schedules?.[currentGroup]?.days || {};
+  const exams = examsForGroup(currentGroup);
+  const dates = [...new Set([...Object.keys(groupDays), ...exams.map(exam => exam.date)])].sort();
+  for (const date of dates) {
+    if (date <= fromDateStr) continue;
+    const [first] = dayWithExams(groupDays, date, exams);
+    if (!first) continue;
+    const day = new Date(date + 'T00:00:00Z').getUTCDay();
+    const weekdays = ['воскресенье', 'понедельник', 'вторник', 'среду', 'четверг', 'пятницу', 'субботу'];
+    const label = first.isExam ? 'Следующий зачёт' : 'Следующие пары';
+    return label + ' в ' + weekdays[day] + ' (' + date.slice(8) + '.' + date.slice(5, 7) + ') к ' + lessonStart(first);
   }
   return null;
 }
@@ -1630,10 +1756,20 @@ function updateTickerOnce() {
   updateLessonCardsProgress(now);
 
   const todayStr = getTodayDateStr();
-  const groupSchedule = scheduleData?.schedules?.[currentGroup];
-  const todayLessons = groupSchedule?.days?.[todayStr] || [];
+  const groupDays = scheduleData?.schedules?.[currentGroup]?.days || {};
+  const groupExams = examsForGroup(currentGroup);
+  const todayLessons = dayWithExams(groupDays, todayStr, groupExams).filter(lesson => !lesson.isExam);
 
-  if (!todayLessons || todayLessons.length === 0) {
+  if (todayLessons.length === 0) {
+    const exams = groupExams.filter(exam => exam.date === todayStr);
+    if (exams.length) {
+      statusBadge.textContent = 'Зачёты';
+      statusBadge.style.color = 'var(--primary)';
+      statusBadge.style.backgroundColor = 'var(--primary-light)';
+      statusTitle.textContent = 'Сегодня зачёты';
+      statusSubtitle.textContent = exams[0].time + ' — ' + exams[0].subject;
+      return;
+    }
     // No lessons today. Find next lesson day!
     const nextInfo = findNextDayWithLessons(todayStr);
     statusBadge.textContent = 'Выходной';
@@ -1727,7 +1863,7 @@ function updateTickerOnce() {
     const td = String(tomorrow.getDate()).padStart(2, '0');
     const tomorrowStr = `${ty}-${tm}-${td}`;
 
-    const tomorrowLessons = groupSchedule?.days?.[tomorrowStr] || [];
+    const tomorrowLessons = dayWithExams(groupDays, tomorrowStr, groupExams);
     if (tomorrowLessons.length > 0) {
       const firstT = tomorrowLessons[0];
       const rawTTime = (firstT.time || '').split(/[-–—]/)[0].trim().replace('.', ':');
@@ -1790,6 +1926,7 @@ function renderGroupList(query) {
 function setGroup(groupName) {
   if (!groupName || currentGroup === groupName) return;
   currentGroup = groupName;
+  examGroupSelect.value = '';
   localStorage.setItem('mabiu_group', currentGroup);
   updateGroupLabelUI();
 
@@ -2146,6 +2283,7 @@ async function checkYandexDiskUpdates(isManual = false) {
   isYandexSyncRunning = true;
   if (refreshBtn) refreshBtn.classList.add('spinning');
   if (isManual) showToast('Проверка обновлений расписания...');
+  refreshExams();
 
   try {
     const nextSchedule = IS_GITHUB_PAGES ? await loadPublishedSchedule() : await loadLiveSchedule();
@@ -2382,6 +2520,7 @@ function setupSwipeGestures() {
 
     // Only horizontal swipe (not scrolling vertically)
     if (Math.abs(deltaX) > 55 && Math.abs(deltaX) > Math.abs(deltaY) * 1.5) {
+      if (scheduleView === 'exams') return;
       if (scheduleView === 'week') {
         navigateWeek(deltaX < 0 ? 1 : -1);
         return;
@@ -2428,6 +2567,8 @@ function setupEventListeners() {
 
   dayViewBtn.addEventListener('click', () => setScheduleView('day'));
   weekViewBtn.addEventListener('click', () => setScheduleView('week'));
+  examViewBtn.addEventListener('click', () => setScheduleView('exams'));
+  examGroupSelect.addEventListener('change', renderExams);
   previousWeekBtn.addEventListener('click', () => navigateWeek(-1));
   nextWeekBtn.addEventListener('click', () => navigateWeek(1));
   lessonsList.addEventListener('click', event => {

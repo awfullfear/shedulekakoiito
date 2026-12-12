@@ -1912,3 +1912,66 @@ html[data-emojis="off"] .status-fallback-icon {
 .week-gap {
   border-top: 1px dashed var(--border);
 }
+
+/* Exam schedule */
+.exam-group-filter {
+  display: grid;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.exam-group-filter[hidden] {
+  display: none;
+}
+
+.exam-group-filter select {
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  color: var(--text-main);
+  background: var(--surface);
+  font-size: 16px;
+}
+
+.exam-date {
+  color: var(--text-main);
+  font-size: 15px;
+  line-height: 1.3;
+  padding: 4px 0 8px;
+}
+
+.exam-type {
+  display: table;
+  margin-top: 4px;
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  background: var(--badge-lecture-bg);
+  color: var(--badge-lecture-text);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.exam-time {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.lesson-exam {
+  border-inline-start: 3px solid var(--badge-lecture-text);
+}
+
+@media (max-width: 390px) {
+  .schedule-view-switch button {
+    padding-inline: 8px;
+  }
+
+  .week-navigation button {
+    min-width: 32px;
+    padding-inline: 5px;
+  }
+}
