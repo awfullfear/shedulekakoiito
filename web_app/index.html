@@ -20,7 +20,7 @@
   <link rel="manifest" href="./manifest.json">
 
   <!-- Styles -->
-  <link rel="stylesheet" href="./style.css?v=19">
+  <link rel="stylesheet" href="./style.css?v=20">
 </head>
 <body>
   <div class="app-container">
@@ -90,6 +90,16 @@
 
     <!-- Schedule Lessons Container -->
     <main id="scheduleContainer" class="schedule-container">
+      <div class="schedule-view-bar">
+        <div class="schedule-view-switch" role="group" aria-label="Вид расписания">
+          <button id="dayViewBtn" type="button" aria-pressed="true">День</button>
+          <button id="weekViewBtn" type="button" aria-pressed="false">Неделя</button>
+        </div>
+        <div id="weekNavigation" class="week-navigation" role="group" aria-label="Выбор недели" hidden>
+          <button id="previousWeekBtn" type="button" aria-label="Предыдущая неделя">‹</button>
+          <button id="nextWeekBtn" type="button" aria-label="Следующая неделя">›</button>
+        </div>
+      </div>
       <div class="day-heading">
         <span id="dayHeadingText">Загрузка...</span>
         <span id="dayBadgeToday" class="day-badge-today" style="display: none;">Сегодня</span>
@@ -200,17 +210,18 @@
           <div class="settings-section">
             <div class="settings-section-header">
               <span class="settings-section-title">Что нового</span>
-              <span class="changelog-pill">v19 · 13.12</span>
+              <span class="changelog-pill">v20 · 13.12</span>
             </div>
             <div class="settings-card changelog-card">
               <div class="changelog-entry current">
                 <div class="changelog-entry-header">
-                  <span class="changelog-version-tag">v19</span>
+                  <span class="changelog-version-tag">v20</span>
                   <span class="changelog-date">13 декабря 2026</span>
                   <span class="changelog-current-badge">Актуально</span>
                 </div>
                 <ul class="changelog-list">
-                  <li>В настройках появилась «Тестовая тема» в стиле бумажного ежедневника. Вернуться к прежнему оформлению можно через выбор темы.</li>
+                  <li>В расписании можно переключаться между днём и неделей.</li>
+                  <li>После синхронизации сайт отмечает новые, перенесённые и отменённые пары, а также изменения аудитории, времени и преподавателя.</li>
                 </ul>
               </div>
 
@@ -222,6 +233,15 @@
                   </svg>
                 </summary>
                 <div class="changelog-archive-content">
+                  <div class="changelog-entry">
+                    <div class="changelog-entry-header">
+                      <span class="changelog-version-tag">v19</span>
+                      <span class="changelog-date">13 декабря 2026</span>
+                    </div>
+                    <ul class="changelog-list">
+                      <li>В настройках появилась «Тестовая тема» в стиле бумажного ежедневника. Вернуться к прежнему оформлению можно через выбор темы.</li>
+                    </ul>
+                  </div>
                   <div class="changelog-entry">
                     <div class="changelog-entry-header">
                       <span class="changelog-version-tag">v18</span>
@@ -311,6 +331,6 @@
   <!-- SheetJS for parsing schedules on non-GitHub hosts -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- Main Application Logic -->
-  <script src="./app.js?v=19"></script>
+  <script src="./app.js?v=20"></script>
 </body>
 </html>

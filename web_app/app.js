@@ -402,6 +402,7 @@ let scheduleData = null;
 let currentGroup = storedGroupRaw || null;
 let currentTheme = getValidThemeId(localStorage.getItem('mabiu_theme'));
 let emojisEnabled = localStorage.getItem('mabiu_emojis_enabled') !== '0';
+let scheduleView = localStorage.getItem('mabiu_schedule_view') === 'week' ? 'week' : 'day';
 let selectedDateStr = getTodayDateStr();
 let tickerTimerId = null;
 
@@ -440,6 +441,11 @@ const monthLabel = document.getElementById('monthLabel');
 const todayJumpBtn = document.getElementById('todayJumpBtn');
 const daysCarousel = document.getElementById('daysCarousel');
 
+const dayViewBtn = document.getElementById('dayViewBtn');
+const weekViewBtn = document.getElementById('weekViewBtn');
+const weekNavigation = document.getElementById('weekNavigation');
+const previousWeekBtn = document.getElementById('previousWeekBtn');
+const nextWeekBtn = document.getElementById('nextWeekBtn');
 const dayHeadingText = document.getElementById('dayHeadingText');
 const dayBadgeToday = document.getElementById('dayBadgeToday');
 const lessonsList = document.getElementById('lessonsList');
@@ -1097,7 +1103,10 @@ function setupDaysCarousel(preferToday = false) {
   const todayStr = getTodayDateStr();
 
   // If preferToday is requested (app launch, group switch) or selectedDateStr is unset or invalid:
-  if (preferToday || !selectedDateStr || !dates.includes(selectedDateStr)) {
+  const invalidDate = !selectedDateStr || (scheduleView === 'day' ? !dates.includes(selectedDateStr) :
+    getWeekStart(selectedDateStr) < getWeekStart(dates[0]) ||
+    getWeekStart(selectedDateStr) > getWeekStart(dates[dates.length - 1]));
+  if (preferToday || invalidDate) {
     if (dates.includes(todayStr)) {
       selectedDateStr = todayStr;
     } else {
@@ -1123,11 +1132,14 @@ function setupDaysCarousel(preferToday = false) {
     const pill = document.createElement('div');
     pill.className = `day-pill ${isWeekend ? 'weekend' : ''} ${isActive ? 'active' : ''}`;
     pill.dataset.date = dStr;
+    const hasChanges = Boolean(getDayChanges(dStr));
+    if (hasChanges) pill.title = formatDateToRu(dStr) + ' · есть изменения';
 
     pill.innerHTML = `
       <span class="day-name">${dayNamesShort[dow]}</span>
       <span class="day-number">${d}</span>
       ${isToday ? '<span class="today-dot"></span>' : ''}
+      ${hasChanges ? '<span class="day-change-dot" aria-label="Есть изменения"></span>' : ''}
     `;
 
     pill.addEventListener('click', () => {
@@ -1169,12 +1181,184 @@ function selectDay(dateStr) {
   renderLessons();
 }
 
+function getWeekStart(dateStr) {
+  const weekday = new Date(dateStr + 'T00:00:00Z').getUTCDay();
+  return shiftDateStr(dateStr, -((weekday + 6) % 7));
+}
+
+function navigateWeek(direction) {
+  const start = shiftDateStr(getWeekStart(selectedDateStr), direction * 7);
+  const end = shiftDateStr(start, 6);
+  const dates = getSortedAvailableDates();
+  const target = dates.find(date => date >= start && date <= end);
+  if (target) {
+    selectDay(target);
+  } else if (direction < 0 ? dates[0] < start : dates[dates.length - 1] > end) {
+    selectDay(start);
+  }
+}
+
+function setScheduleView(view) {
+  if (view === scheduleView) return;
+  scheduleView = view;
+  localStorage.setItem('mabiu_schedule_view', view);
+  renderLessons();
+}
+
+function lessonSubject(lesson) {
+  return lesson.cleanSubject || lesson.subject || 'Занятие';
+}
+
+function comparableText(value) {
+  return String(value || '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
+}
+
+function comparableTime(value) {
+  const interval = parseLessonTimeInterval(value);
+  return interval ? interval.startTimeStr + '–' + interval.endTimeStr : comparableText(value);
+}
+
+function lessonChangeKey(lesson) {
+  return JSON.stringify([lessonSubject(lesson), lesson.time, lesson.room, lesson.teacher, lesson.lessonType]);
+}
+
+function compareGroupSchedules(before, after, today) {
+  const dates = Object.keys(after).filter(date => date >= today && Object.hasOwn(before, date));
+  const flatten = days => dates.flatMap(date => days[date].map(lesson => ({
+    date, lesson, subject: comparableText(lessonSubject(lesson)), time: comparableTime(lesson.time)
+  })));
+  const previous = flatten(before);
+  const next = flatten(after);
+  const changes = {};
+  const forDate = date => changes[date] ||= { lessons: {}, removed: [] };
+
+  function pair(oldEntry, newEntry) {
+    oldEntry.matched = newEntry.matched = true;
+    const { lesson: oldLesson } = oldEntry;
+    const { date, lesson } = newEntry;
+    const messages = [];
+    if (oldEntry.date !== date) {
+      messages.push('Перенесена с ' + formatDateToRu(oldEntry.date).toLowerCase() + ' · ' + oldLesson.time);
+      forDate(oldEntry.date).removed.push(lessonSubject(oldLesson) + ' · ' + oldLesson.time + ' — перенесена: ' + formatDateToRu(date).toLowerCase());
+    } else if (oldEntry.time !== newEntry.time) {
+      messages.push('Время изменилось: ' + (oldLesson.time || 'не указано') + ' → ' + (lesson.time || 'не указано'));
+    }
+    if (comparableText(oldLesson.room) !== comparableText(lesson.room)) {
+      messages.push('Аудитория изменилась: ' + (oldLesson.room || 'не указана') + ' → ' + (lesson.room || 'не указана'));
+    }
+    if (comparableText(oldLesson.teacher) !== comparableText(lesson.teacher)) {
+      messages.push('Преподаватель изменился: ' + (oldLesson.teacher || 'не указан') + ' → ' + (lesson.teacher || 'не указан'));
+    }
+    if (comparableText(oldLesson.lessonType) !== comparableText(lesson.lessonType)) {
+      messages.push('Тип занятия изменился: ' + (oldLesson.lessonType || 'не указан') + ' → ' + (lesson.lessonType || 'не указан'));
+    }
+    if (messages.length) forDate(date).lessons[lessonChangeKey(lesson)] = messages;
+  }
+
+  for (const entry of next) {
+    const match = previous.find(old => !old.matched && old.subject === entry.subject &&
+      old.date === entry.date && old.time === entry.time);
+    if (match) pair(match, entry);
+  }
+
+  // Only infer a move if the remaining candidates are unambiguous in both versions.
+  const sameDay = (a, b) => a.subject === b.subject && a.date === b.date;
+  const nearbyDay = (a, b) => a.subject === b.subject &&
+    a.date >= shiftDateStr(b.date, -7) && a.date <= shiftDateStr(b.date, 7);
+  for (const matches of [sameDay, nearbyDay]) {
+    for (const entry of next.filter(item => !item.matched)) {
+      const candidates = previous.filter(old => !old.matched && matches(old, entry));
+      if (candidates.length !== 1) continue;
+      const match = candidates[0];
+      if (next.filter(item => !item.matched && matches(match, item)).length === 1) pair(match, entry);
+    }
+  }
+
+  for (const entry of previous.filter(item => !item.matched)) {
+    forDate(entry.date).removed.push(lessonSubject(entry.lesson) + ' · ' + entry.lesson.time + ' — отменена');
+  }
+  for (const entry of next.filter(item => !item.matched)) {
+    forDate(entry.date).lessons[lessonChangeKey(entry.lesson)] = ['Добавлена пара'];
+  }
+  return changes;
+}
+
+function trackScheduleChanges(before, after, today = getTodayDateStr()) {
+  const changes = {};
+  for (const group of after.groups) {
+    const previousDays = before?.schedules?.[group]?.days;
+    if (!previousDays) continue;
+    const nextDays = after.schedules[group].days;
+    const updates = compareGroupSchedules(previousDays, nextDays, today);
+    if (Object.keys(updates).length) {
+      changes[group] = updates;
+      continue;
+    }
+    const retained = Object.entries(before.scheduleChanges?.[group] || {})
+      .filter(([date]) => date >= today && Object.hasOwn(nextDays, date));
+    if (retained.length) changes[group] = Object.fromEntries(retained);
+  }
+  return changes;
+}
+
+function getDayChanges(date) {
+  if (date < getTodayDateStr()) return null;
+  return scheduleData?.scheduleChanges?.[currentGroup]?.[date];
+}
+
+function renderChangeMessages(messages) {
+  if (!messages?.length) return '';
+  return '<ul class="schedule-change-list">' +
+    messages.map(message => '<li>' + escapeHtml(message) + '</li>').join('') + '</ul>';
+}
+
+function renderWeek(groupDays, start) {
+  const days = Array.from({ length: 7 }, (_, index) => shiftDateStr(start, index));
+  const today = getTodayDateStr();
+  lessonsList.innerHTML = '<div class="week-days">' + days.map(date => {
+    const lessons = groupDays[date] || [];
+    const changes = getDayChanges(date);
+    const entries = lessons.map((lesson, index) => {
+      const previous = parseLessonTimeInterval(lessons[index - 1]?.time);
+      const current = parseLessonTimeInterval(lesson.time);
+      const gapMinutes = previous && current ? Math.floor((current.startSec - previous.endSec) / 60) : 0;
+      const gap = gapMinutes >= 30 ? '<li class="week-gap">Окно · ' + gapMinutes + ' мин</li>' : '';
+      const messages = changes?.lessons[lessonChangeKey(lesson)];
+      return gap + '<li class="week-lesson">' +
+        '<span class="week-time">' + escapeHtml(lesson.time) + '</span>' +
+        '<div class="week-lesson-detail"><strong>' + escapeHtml(lessonSubject(lesson)) + '</strong>' +
+        (lesson.room ? '<span class="week-room">' + escapeHtml(lesson.room) + '</span>' : '') +
+        renderChangeMessages(messages) + '</div></li>';
+    }).join('');
+    return '<section class="week-day' + (date === today ? ' week-day-today' : '') + '">' +
+      '<button class="week-day-link" type="button" data-open-date="' + date + '">' +
+      escapeHtml(formatDateToRu(date)) + (date === today ? '<span>Сегодня</span>' : '') + '</button>' +
+      renderChangeMessages(changes?.removed) +
+      (entries ? '<ul class="week-lessons">' + entries + '</ul>' :
+        '<p class="week-empty">' + (Object.hasOwn(groupDays, date) ? 'Пар нет' : 'Нет данных') + '</p>') +
+      '</section>';
+  }).join('') + '</div>';
+}
+
 // --- Schedule Lessons Rendering ---
 
 function renderLessons() {
-  const isToday = (selectedDateStr === getTodayDateStr());
-  dayHeadingText.textContent = formatDateToRu(selectedDateStr);
-  dayBadgeToday.style.display = isToday ? 'inline-block' : 'none';
+  const showWeek = scheduleView === 'week';
+  const weekStart = getWeekStart(selectedDateStr);
+  const weekEnd = shiftDateStr(weekStart, 6);
+  dayViewBtn.setAttribute('aria-pressed', String(!showWeek));
+  weekViewBtn.setAttribute('aria-pressed', String(showWeek));
+  weekNavigation.hidden = !showWeek;
+  if (showWeek) {
+    const dates = getSortedAvailableDates();
+    previousWeekBtn.disabled = dates[0] >= weekStart;
+    nextWeekBtn.disabled = dates[dates.length - 1] <= weekEnd;
+  }
+  const shortDate = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  dayHeadingText.textContent = showWeek
+    ? shortDate.format(new Date(weekStart)) + ' — ' + shortDate.format(new Date(weekEnd))
+    : formatDateToRu(selectedDateStr);
+  dayBadgeToday.style.display = !showWeek && selectedDateStr === getTodayDateStr() ? 'inline-block' : 'none';
 
   lessonsList.innerHTML = '';
 
@@ -1200,9 +1384,16 @@ function renderLessons() {
   }
 
   const groupSchedule = scheduleData?.schedules?.[currentGroup];
-  const lessons = groupSchedule?.days?.[selectedDateStr] || [];
+  const groupDays = groupSchedule?.days || {};
+  if (showWeek) {
+    renderWeek(groupDays, weekStart);
+    return;
+  }
+  const lessons = groupDays[selectedDateStr] || [];
+  const changes = getDayChanges(selectedDateStr);
+  const removed = renderChangeMessages(changes?.removed);
 
-  if (!lessons || lessons.length === 0) {
+  if (lessons.length === 0) {
     // Empty state
     const [y, m, d] = selectedDateStr.split('-').map(Number);
     const dateObj = new Date(y, m - 1, d);
@@ -1210,7 +1401,7 @@ function renderLessons() {
 
     const nextLessonsInfo = findNextDayWithLessons(selectedDateStr);
 
-    lessonsList.innerHTML = `
+    lessonsList.innerHTML = removed + `
       <div class="empty-card">
         <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           ${isWeekend ?
@@ -1226,10 +1417,13 @@ function renderLessons() {
     return;
   }
 
+  lessonsList.innerHTML = removed;
   // Render Lesson Cards
   lessons.forEach((lesson) => {
     const card = document.createElement('div');
     card.className = 'lesson-card';
+    const messages = changes?.lessons[lessonChangeKey(lesson)];
+    if (messages?.length) card.classList.add('lesson-changed');
 
     const interval = parseLessonTimeInterval(lesson.time);
     if (interval) {
@@ -1253,6 +1447,7 @@ function renderLessons() {
     const jointText = hasJoint ? lesson.jointGroups.join(', ') : '';
 
     card.innerHTML = `
+      ${renderChangeMessages(messages)}
       <div class="lesson-top-row">
         <div class="pair-time-group">
           <span class="pair-badge">${escapeHtml(lesson.pairNumber || 'Пара')}</span>
@@ -1961,7 +2156,9 @@ async function checkYandexDiskUpdates(isManual = false) {
     }
 
     if (nextSchedule && nextSchedule.groups && nextSchedule.groups.length > 0) {
-      scheduleData = pruneScheduleData(normalizeScheduleData(nextSchedule));
+      const updated = pruneScheduleData(normalizeScheduleData(nextSchedule));
+      updated.scheduleChanges = trackScheduleChanges(scheduleData, updated);
+      scheduleData = updated;
       saveScheduleDataSafe(scheduleData);
       if (currentGroup && !scheduleData.groups.includes(currentGroup)) {
         currentGroup = null;
@@ -2185,6 +2382,10 @@ function setupSwipeGestures() {
 
     // Only horizontal swipe (not scrolling vertically)
     if (Math.abs(deltaX) > 55 && Math.abs(deltaX) > Math.abs(deltaY) * 1.5) {
+      if (scheduleView === 'week') {
+        navigateWeek(deltaX < 0 ? 1 : -1);
+        return;
+      }
       const dates = getSortedAvailableDates();
       const currentIndex = dates.indexOf(selectedDateStr);
       if (currentIndex === -1) return;
@@ -2224,6 +2425,19 @@ function setupEventListeners() {
       setEmojisEnabled(e.target.checked, true);
     });
   }
+
+  dayViewBtn.addEventListener('click', () => setScheduleView('day'));
+  weekViewBtn.addEventListener('click', () => setScheduleView('week'));
+  previousWeekBtn.addEventListener('click', () => navigateWeek(-1));
+  nextWeekBtn.addEventListener('click', () => navigateWeek(1));
+  lessonsList.addEventListener('click', event => {
+    const date = event.target.closest('[data-open-date]')?.dataset.openDate;
+    if (!date) return;
+    scheduleView = 'day';
+    localStorage.setItem('mabiu_schedule_view', scheduleView);
+    selectDay(date);
+    dayViewBtn.focus({ preventScroll: true });
+  });
 
   // Action buttons
   refreshBtn.addEventListener('click', () => checkYandexDiskUpdates(true));

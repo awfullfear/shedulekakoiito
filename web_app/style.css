@@ -1739,3 +1739,176 @@ html[data-emojis="off"] .status-fallback-icon {
     padding: 22px 0 28px;
   }
 }
+
+/* Schedule view controls and changes */
+.schedule-view-bar,
+.schedule-view-switch,
+.week-navigation {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.schedule-view-bar {
+  justify-content: space-between;
+}
+
+.week-navigation[hidden] {
+  display: none;
+}
+
+.schedule-view-switch {
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-variant);
+}
+
+.schedule-view-switch button,
+.week-navigation button {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.schedule-view-switch button[aria-pressed="true"],
+.week-navigation button {
+  background: var(--surface);
+  color: var(--primary);
+  border-color: var(--border);
+}
+
+.week-navigation button {
+  min-width: 40px;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.week-navigation button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.day-change-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e79528;
+  border: 1px solid var(--surface);
+}
+
+.schedule-change-list {
+  list-style: none;
+  padding: 7px 10px;
+  margin: 0 0 9px;
+  border-inline-start: 3px solid #d88a26;
+  border-radius: var(--radius-sm);
+  background: var(--joint-bg);
+  color: var(--joint-text);
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.schedule-change-list li + li {
+  margin-top: 4px;
+}
+
+.lesson-card.lesson-changed {
+  border-inline-start: 3px solid #d88a26;
+}
+
+.week-days {
+  display: grid;
+  gap: 10px;
+}
+
+.week-day {
+  min-width: 0;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 10px 12px;
+}
+
+.week-day-today {
+  border-color: var(--primary);
+}
+
+.week-day-link {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 15px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.week-day-link > span {
+  color: var(--on-primary-container);
+  background: var(--primary-container);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+.week-lessons {
+  list-style: none;
+}
+
+.week-lesson {
+  display: grid;
+  grid-template-columns: minmax(78px, auto) minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.week-time {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.week-lesson-detail {
+  overflow-wrap: anywhere;
+}
+
+.week-room {
+  color: var(--text-muted);
+  display: block;
+  margin-top: 3px;
+}
+
+.week-lesson-detail .schedule-change-list {
+  margin: 5px 0 0;
+}
+
+.week-empty,
+.week-gap {
+  color: var(--text-muted);
+  padding: 5px 0;
+  font-size: 12px;
+}
+
+.week-gap {
+  border-top: 1px dashed var(--border);
+}
