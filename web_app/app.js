@@ -11,7 +11,9 @@
  */
 
 // Configuration & State
-const CURRENT_DATA_VERSION = 'v15';
+const CURRENT_DATA_VERSION = 'v17';
+const IS_GITHUB_PAGES = location.hostname.endsWith('.github.io');
+const PUBLISHED_SCHEDULE_URL = './data/schedule.json';
 const CONFIG = {
   yandexPublicKey: 'https://disk.yandex.ru/d/7XafcYMVe1ec7g',
   yandexKeyId: '7XafcYMVe1ec7g',
@@ -178,7 +180,7 @@ function mergeScheduleData(baseData, incomingData, options = {}) {
   if (Array.isArray(baseData.groups)) {
     for (const g of baseData.groups) {
       if (!mergedGroups.includes(g)) {
-        const hasRetained = Object.keys(baseScheds[g]?.days || {}).some(d => d >= cutoffStr && !incomingCovered.has(d));
+        const hasRetained = Object.keys(baseScheds[g]?.days || {}).some(d => d >= cutoffStr);
         if (hasRetained) mergedGroups.push(g);
       }
     }
@@ -196,7 +198,7 @@ function mergeScheduleData(baseData, incomingData, options = {}) {
     const incDays = incScheds[g]?.days || {};
 
     for (const d of Object.keys(baseDays)) {
-      if (d >= cutoffStr && !incomingCovered.has(d)) {
+      if (d >= cutoffStr) {
         mergedDays[d] = baseDays[d];
       }
     }
@@ -939,17 +941,6 @@ async function initApp() {
   updateGroupLabelUI();
   if (diskSourceLabel) diskSourceLabel.textContent = CONFIG.yandexKeyId;
 
-  // Clear stale service worker caches from window
-  if ('caches' in window) {
-    caches.keys().then((keys) => {
-      keys.forEach((k) => {
-        if (k !== 'mabiu-schedule-v15') {
-          caches.delete(k);
-        }
-      });
-    }).catch(() => {});
-  }
-
   // Cache version migration: force purge stale localStorage schedule data from older versions
   if (localStorage.getItem('mabiu_data_version') !== CURRENT_DATA_VERSION) {
     localStorage.removeItem('mabiu_schedule_data');
@@ -974,17 +965,13 @@ async function initApp() {
     }
   }
 
-  // 2. If no valid cache, load bundled schedule.json (checks both ./schedule.json and ./data/schedule.json)
+  const hadCachedSchedule = Boolean(scheduleData);
   if (!scheduleData) {
     try {
-      let resp = await fetch(`./schedule.json?_t=${Date.now()}`);
-      if (!resp.ok) resp = await fetch(`./data/schedule.json?_t=${Date.now()}`);
-      if (resp.ok) {
-        scheduleData = pruneScheduleData(normalizeScheduleData(await resp.json()));
-        saveScheduleDataSafe(scheduleData);
-      }
+      scheduleData = await loadPublishedSchedule();
+      saveScheduleDataSafe(scheduleData);
     } catch (err) {
-      console.error('Failed to load bundled schedule.json:', err);
+      console.error('Failed to load published schedule:', err);
     }
   }
 
@@ -1016,72 +1003,22 @@ async function initApp() {
     openGroupModal({ autoFocus: false });
   }
 
-  // 4. Background check for fresh schedule.json from repository (checks both ./schedule.json and ./data/schedule.json)
-  (async () => {
-    try {
-      const candidates = ['./schedule.json', './data/schedule.json'];
-      let bestFresh = null;
-      for (const c of candidates) {
-        try {
-          const r = await fetch(`${c}?_t=${Date.now()}`);
-          if (r.ok) {
-            const j = await r.json();
-            if (j && j.groups && j.lastUpdated) {
-              if (!bestFresh || j.lastUpdated > bestFresh.lastUpdated) {
-                bestFresh = j;
-              }
-            }
-          }
-        } catch (_) {}
-      }
-
-      const hasExistingSchedules = Boolean(
-        scheduleData && scheduleData.schedules && Object.keys(scheduleData.schedules).length > 0
-      );
-      const freshHasSchedules = Boolean(
-        bestFresh && bestFresh.schedules && Object.keys(bestFresh.schedules).length > 0
-      );
-      const hasBetterRooms = hasBetterRoomCoverage(scheduleData, bestFresh);
-      const isNewer = Boolean(bestFresh?.lastUpdated && bestFresh.lastUpdated > (scheduleData?.lastUpdated || 0));
-      const isDifferentFile = Boolean(bestFresh?.fileName && bestFresh.fileName !== scheduleData?.fileName);
-      const isDifferentSig = Boolean(bestFresh?.sourceSignature && bestFresh.sourceSignature !== scheduleData?.sourceSignature);
-
-      const shouldUpdate = freshHasSchedules && (
-        !hasExistingSchedules ||
-        hasBetterRooms ||
-        isNewer ||
-        isDifferentFile ||
-        isDifferentSig
-      );
-
-      if (shouldUpdate) {
-        const prevSignature = scheduleData?.sourceSignature;
-        bestFresh = pruneScheduleData(normalizeScheduleData(bestFresh));
-        scheduleData = mergeScheduleData(scheduleData, bestFresh);
-        if (!bestFresh.sourceSignature && prevSignature && bestFresh.fileName === scheduleData.fileName) {
-          scheduleData.sourceSignature = prevSignature;
-        }
-        saveScheduleDataSafe(scheduleData);
-        if (currentGroup && scheduleData.groups && !scheduleData.groups.includes(currentGroup)) {
-          currentGroup = null;
-          localStorage.removeItem('mabiu_group');
-          updateGroupLabelUI();
-        }
-        updateSettingsLabels();
-        setupDaysCarousel();
-        renderLessons();
-        updateTickerOnce();
-        if (groupModal && groupModal.classList.contains('open')) {
-          renderGroupList(groupSearchInput ? groupSearchInput.value : '');
-        }
-        showToast(`Расписание обновлено: ${bestFresh.fileName}`);
-      }
-    } catch (_) {}
-  })();
-
-  // 5. Background direct check for new .xlsx on Yandex.Disk
-  checkYandexDiskUpdates(false);
+  if (hadCachedSchedule || !IS_GITHUB_PAGES || scheduleData.fileName === 'default') {
+    checkYandexDiskUpdates(false);
+  }
 }
+
+async function loadPublishedSchedule() {
+  const response = await fetchWithTimeout(PUBLISHED_SCHEDULE_URL, { cache: 'no-cache' });
+  if (!response.ok) throw new Error('Schedule HTTP ' + response.status);
+  const data = await response.json();
+  if (!Array.isArray(data.groups) || !data.groups.length || !data.schedules ||
+      !data.groups.every(group => typeof group === 'string' && data.schedules[group]?.days)) {
+    throw new Error('Invalid published schedule');
+  }
+  return pruneScheduleData(normalizeScheduleData(data));
+}
+
 
 function updateSettingsLabels() {
   if (currentFileNameLabel && scheduleData) {
@@ -1624,7 +1561,6 @@ function renderGroupList(query) {
     ? scheduleData.groups
     : (currentGroup ? [currentGroup] : []);
 
-  // Filter 26 cohort groups
   const filtered = allGroups.filter((g) => {
     return g.toLowerCase().includes(q);
   });
@@ -1754,7 +1690,8 @@ function parseWorkbookClient(arrayBuffer, fileName) {
   }
 
   const wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
-  const sheet = wb.Sheets[wb.SheetNames[0]];
+  const activeTab = wb.Workbook?.Views?.[0]?.activeTab;
+  const sheet = wb.Sheets[wb.SheetNames[activeTab] || wb.SheetNames[0]];
   const range = XLSX.utils.decode_range(sheet['!ref'] || 'A1:Z100');
 
   // Groups in row 2 (index 1)
@@ -1773,14 +1710,16 @@ function parseWorkbookClient(arrayBuffer, fileName) {
     throw new Error('Не найдено столбцов с группами 26 набора в строке 2');
   }
 
+  const firstGroupColumn = Math.min(4, Number(Object.keys(groupsByCol)[0]));
+
   // Row scan for dates & days of week
   const detectedDates = [];
-  for (let r = range.s.r; r <= range.e.r; r++) {
+  for (let r = Math.max(3, range.s.r); r <= range.e.r; r++) {
     let foundDate = null;
     let foundDow = null;
     let foundDowText = '';
 
-    for (let c = 0; c <= Math.min(7, range.e.c); c++) {
+    for (let c = 0; c < firstGroupColumn; c++) {
       const cell = sheet[XLSX.utils.encode_cell({ r, c })];
       if (!cell || cell.v === undefined || cell.v === null) continue;
 
@@ -1860,7 +1799,7 @@ function parseWorkbookClient(arrayBuffer, fileName) {
 
     // Time cell in column 0 or 1
     let timeStr = '';
-    for (let c = 0; c <= Math.min(7, range.e.c); c++) {
+    for (let c = 0; c < firstGroupColumn; c++) {
       const cell = sheet[XLSX.utils.encode_cell({ r, c })];
       if (cell && cell.v) {
         const text = String(cell.w || cell.v).trim();
@@ -1886,6 +1825,12 @@ function parseWorkbookClient(arrayBuffer, fileName) {
 
     rawRowsByDate[dateStr].push({ pairNum, timeStr, cellsInRow });
   }
+
+  for (const group of allGroups) {
+    for (const date of Object.keys(rawRowsByDate)) schedules[group].days[date] = [];
+  }
+
+  if (!Object.keys(rawRowsByDate).length) throw new Error('В таблице нет пар с датой и временем');
 
   // Populate lessons and joint groups
   for (const [dateStr, entries] of Object.entries(rawRowsByDate)) {
@@ -2072,148 +2017,16 @@ async function checkYandexDiskUpdates(isManual = false) {
 
   isYandexSyncRunning = true;
   if (refreshBtn) refreshBtn.classList.add('spinning');
-  if (isManual) showToast('Проверка Яндекс.Диска...');
+  if (isManual) showToast('Проверка обновлений расписания...');
 
   try {
-    let apiData = null;
-    // 1. First try Vercel Serverless API (/api/schedule)
-    try {
-      const resp = await fetchWithTimeout('./api/schedule', {}, 4000);
-      const contentType = resp.headers.get('content-type') || '';
-      if (resp.ok && contentType.includes('json')) {
-        const raw = await resp.json();
-        if (raw && raw.groups && raw.groups.length > 0 && raw.schedules) {
-          apiData = pruneScheduleData(normalizeScheduleData(raw));
-        }
-      }
-    } catch (e) {
-      // Local or static GitHub Pages fallback
-    }
-
-    let nextSchedule = null;
-    const baseBeforeSync = apiData ? mergeScheduleData(scheduleData, apiData) : scheduleData;
-
-    if (apiData && !needsRecentCoverage(baseBeforeSync)) {
-      nextSchedule = baseBeforeSync;
-    }
-
-    // 2. Direct Yandex API fetch or fallback to CORS proxy
-    if (!nextSchedule) {
-      const yandexApi = `https://cloud-api.yandex.net/v1/disk/public/resources?public_key=${encodeURIComponent(CONFIG.yandexPublicKey)}&limit=100`;
-      let diskJson = null;
-
-      try {
-        const resp = await fetchWithTimeout(yandexApi, { referrerPolicy: 'no-referrer' }, 10000);
-        if (resp.ok) {
-          diskJson = await resp.json();
-        }
-      } catch (e) {
-        // Direct fetch failed, try cors proxy
-      }
-
-      if (!diskJson) {
-        try {
-          const proxyResp = await fetchWithTimeout(CONFIG.corsProxy + encodeURIComponent(yandexApi), {}, 7000);
-          if (proxyResp.ok) {
-            const rawJson = await proxyResp.json();
-            diskJson = typeof rawJson.contents === 'string' ? JSON.parse(rawJson.contents) : rawJson;
-          }
-        } catch (_) {}
-      }
-
-      if (diskJson) {
-        const items = diskJson._embedded?.items || [];
-        const xlsxFiles = items.filter(it => it.name && it.name.match(/\.(xlsx|xls)$/i) && it.file);
-        if (xlsxFiles.length > 0) {
-          xlsxFiles.sort((a, b) => new Date(b.modified || 0) - new Date(a.modified || 0));
-          const latestFile = xlsxFiles[0];
-          const latestSig = `${latestFile.name}|${latestFile.modified || ''}`;
-
-          const alreadyUpToDate = (
-            !isManual &&
-            baseBeforeSync &&
-            baseBeforeSync.sourceSignature === latestSig &&
-            !needsRecentCoverage(baseBeforeSync)
-          );
-
-          if (alreadyUpToDate) {
-            if (apiData) nextSchedule = baseBeforeSync;
-          } else {
-            const latestParsed = await downloadAndParseXlsxClient(latestFile);
-            if (latestParsed) {
-              latestParsed.sourceSignature = latestSig;
-              let mergedCandidate = mergeScheduleData(baseBeforeSync, latestParsed);
-
-              const todayStr = getTodayDateStr();
-              const [ty, tm, td] = todayStr.split('-').map(Number);
-              const isTodaySunday = new Date(Date.UTC(ty, tm - 1, td)).getUTCDay() === 0;
-              const latestMissesToday = !isTodaySunday && !collectCoveredDates(latestParsed).has(todayStr);
-              const prevFile = xlsxFiles[1];
-              const prevModMs = prevFile ? (new Date(prevFile.modified || 0).getTime() || 0) : 0;
-              const baseUpdatedMs = baseBeforeSync?.lastUpdated || 0;
-
-              const shouldBackfill = xlsxFiles.length > 1 && (
-                needsRecentCoverage(mergedCandidate, todayStr) ||
-                (latestMissesToday && prevModMs > baseUpdatedMs && baseBeforeSync?.sourceSignature !== latestSig)
-              );
-
-              if (shouldBackfill) {
-                const maxAgeMs = 30 * 24 * 60 * 60 * 1000;
-                const recentFallbacks = xlsxFiles
-                  .slice(1, 4)
-                  .filter(it => !it.modified || (Date.now() - new Date(it.modified).getTime()) <= maxAgeMs);
-
-                const olderParsedList = [];
-                for (const fbItem of recentFallbacks) {
-                  const fbParsed = await downloadAndParseXlsxClient(fbItem);
-                  if (fbParsed) {
-                    olderParsedList.push(fbParsed);
-                    let rebuilt = baseBeforeSync;
-                    for (let idx = olderParsedList.length - 1; idx >= 0; idx--) {
-                      rebuilt = mergeScheduleData(rebuilt, olderParsedList[idx]);
-                    }
-                    mergedCandidate = mergeScheduleData(rebuilt, latestParsed);
-                    const curMissesToday = !isTodaySunday && !collectCoveredDates(mergedCandidate).has(todayStr);
-                    if (!curMissesToday && countRecentWorkdays(mergedCandidate, todayStr) >= 5) {
-                      break;
-                    }
-                  }
-                }
-              }
-
-              mergedCandidate.fileName = latestParsed.fileName;
-              mergedCandidate.sourceSignature = latestSig;
-              mergedCandidate.lastUpdated = Date.now();
-              nextSchedule = mergedCandidate;
-            } else if (apiData) {
-              nextSchedule = baseBeforeSync;
-            }
-          }
-        }
-      } else if (apiData) {
-        nextSchedule = baseBeforeSync;
-      }
-    }
-
-    // 3. Fallback: check and reload bundled schedule.json from repository if direct Yandex Disk check didn't produce updates
-    if (!nextSchedule) {
-      try {
-        let repoResp = await fetch(`./schedule.json?_t=${Date.now()}`);
-        if (!repoResp.ok) repoResp = await fetch(`./data/schedule.json?_t=${Date.now()}`);
-        if (repoResp.ok) {
-          const repoData = await repoResp.json();
-          if (repoData && repoData.groups && repoData.schedules) {
-            const hasBetter = hasBetterRoomCoverage(scheduleData, repoData);
-            const isNewer = Boolean(repoData.lastUpdated && repoData.lastUpdated > (scheduleData?.lastUpdated || 0));
-            const isDiffFile = Boolean(repoData.fileName && repoData.fileName !== scheduleData?.fileName);
-            const isDiffSig = Boolean(repoData.sourceSignature && repoData.sourceSignature !== scheduleData?.sourceSignature);
-            if (hasBetter || isNewer || isDiffFile || isDiffSig || isManual) {
-              const prunedRepo = pruneScheduleData(normalizeScheduleData(repoData));
-              nextSchedule = mergeScheduleData(scheduleData, prunedRepo);
-            }
-          }
-        }
-      } catch (_) {}
+    const nextSchedule = IS_GITHUB_PAGES ? await loadPublishedSchedule() : await loadLiveSchedule();
+    if (IS_GITHUB_PAGES && scheduleData?.sourceSignature?.startsWith('manual:') &&
+        nextSchedule.lastUpdated <= scheduleData.lastUpdated && !isManual) return;
+    if (IS_GITHUB_PAGES && nextSchedule.lastUpdated === scheduleData?.lastUpdated &&
+        nextSchedule.sourceSignature === scheduleData?.sourceSignature) {
+      if (isManual) showToast('Расписание уже актуально');
+      return;
     }
 
     if (nextSchedule && nextSchedule.groups && nextSchedule.groups.length > 0) {
@@ -2238,38 +2051,178 @@ async function checkYandexDiskUpdates(isManual = false) {
     }
   } catch (err) {
     console.warn('Sync attempt finished:', err);
-    if (isManual) showToast('Синхронизация завершена. Используются актуальные данные.');
+    if (isManual) showToast('Не удалось проверить обновления расписания');
   } finally {
     isYandexSyncRunning = false;
     if (refreshBtn) refreshBtn.classList.remove('spinning');
   }
 }
 
+async function loadLiveSchedule() {
+  let apiData = null;
+  // 1. First try Vercel Serverless API (/api/schedule)
+  try {
+    const resp = await fetchWithTimeout('./api/schedule', {}, 4000);
+    const contentType = resp.headers.get('content-type') || '';
+    if (resp.ok && contentType.includes('json')) {
+      const raw = await resp.json();
+      if (raw && raw.groups && raw.groups.length > 0 && raw.schedules) {
+        apiData = pruneScheduleData(normalizeScheduleData(raw));
+      }
+    }
+  } catch (e) {
+    // Local or static GitHub Pages fallback
+  }
+
+  let nextSchedule = null;
+  const baseBeforeSync = apiData ? mergeScheduleData(scheduleData, apiData) : scheduleData;
+
+  if (apiData && !needsRecentCoverage(baseBeforeSync)) {
+    nextSchedule = baseBeforeSync;
+  }
+
+  // 2. Direct Yandex API fetch or fallback to CORS proxy
+  if (!nextSchedule) {
+    const yandexApi = `https://cloud-api.yandex.net/v1/disk/public/resources?public_key=${encodeURIComponent(CONFIG.yandexPublicKey)}&limit=100`;
+    let diskJson = null;
+
+    try {
+      const resp = await fetchWithTimeout(yandexApi, { referrerPolicy: 'no-referrer' }, 10000);
+      if (resp.ok) {
+        diskJson = await resp.json();
+      }
+    } catch (e) {
+      // Direct fetch failed, try cors proxy
+    }
+
+    if (!diskJson) {
+      try {
+        const proxyResp = await fetchWithTimeout(CONFIG.corsProxy + encodeURIComponent(yandexApi), {}, 7000);
+        if (proxyResp.ok) {
+          const rawJson = await proxyResp.json();
+          diskJson = typeof rawJson.contents === 'string' ? JSON.parse(rawJson.contents) : rawJson;
+        }
+      } catch (_) {}
+    }
+
+    if (diskJson) {
+      const items = diskJson._embedded?.items || [];
+      const xlsxFiles = items.filter(it => it.name && it.name.match(/\.(xlsx|xls)$/i) && it.file);
+      if (xlsxFiles.length > 0) {
+        xlsxFiles.sort((a, b) => new Date(b.modified || 0) - new Date(a.modified || 0));
+        const latestFile = xlsxFiles[0];
+        const latestSig = `${latestFile.name}|${latestFile.modified || ''}`;
+
+        const alreadyUpToDate = (
+          !isManual &&
+          baseBeforeSync &&
+          baseBeforeSync.sourceSignature === latestSig &&
+          !needsRecentCoverage(baseBeforeSync)
+        );
+
+        if (alreadyUpToDate) {
+          if (apiData) nextSchedule = baseBeforeSync;
+        } else {
+          const latestParsed = await downloadAndParseXlsxClient(latestFile);
+          if (latestParsed) {
+            latestParsed.sourceSignature = latestSig;
+            let mergedCandidate = mergeScheduleData(baseBeforeSync, latestParsed);
+
+            const todayStr = getTodayDateStr();
+            const [ty, tm, td] = todayStr.split('-').map(Number);
+            const isTodaySunday = new Date(Date.UTC(ty, tm - 1, td)).getUTCDay() === 0;
+            const latestMissesToday = !isTodaySunday && !collectCoveredDates(latestParsed).has(todayStr);
+            const prevFile = xlsxFiles[1];
+            const prevModMs = prevFile ? (new Date(prevFile.modified || 0).getTime() || 0) : 0;
+            const baseUpdatedMs = baseBeforeSync?.lastUpdated || 0;
+
+            const shouldBackfill = xlsxFiles.length > 1 && (
+              needsRecentCoverage(mergedCandidate, todayStr) ||
+              (latestMissesToday && prevModMs > baseUpdatedMs && baseBeforeSync?.sourceSignature !== latestSig)
+            );
+
+            if (shouldBackfill) {
+              const maxAgeMs = 30 * 24 * 60 * 60 * 1000;
+              const recentFallbacks = xlsxFiles
+                .slice(1, 4)
+                .filter(it => !it.modified || (Date.now() - new Date(it.modified).getTime()) <= maxAgeMs);
+
+              const olderParsedList = [];
+              for (const fbItem of recentFallbacks) {
+                const fbParsed = await downloadAndParseXlsxClient(fbItem);
+                if (fbParsed) {
+                  olderParsedList.push(fbParsed);
+                  let rebuilt = baseBeforeSync;
+                  for (let idx = olderParsedList.length - 1; idx >= 0; idx--) {
+                    rebuilt = mergeScheduleData(rebuilt, olderParsedList[idx]);
+                  }
+                  mergedCandidate = mergeScheduleData(rebuilt, latestParsed);
+                  const curMissesToday = !isTodaySunday && !collectCoveredDates(mergedCandidate).has(todayStr);
+                  if (!curMissesToday && countRecentWorkdays(mergedCandidate, todayStr) >= 5) {
+                    break;
+                  }
+                }
+              }
+            }
+
+            mergedCandidate.fileName = latestParsed.fileName;
+            mergedCandidate.sourceSignature = latestSig;
+            mergedCandidate.lastUpdated = Date.now();
+            nextSchedule = mergedCandidate;
+          } else if (apiData) {
+            nextSchedule = baseBeforeSync;
+          }
+        }
+      }
+    } else if (apiData) {
+      nextSchedule = baseBeforeSync;
+    }
+  }
+
+  // 3. Fallback: check and reload bundled schedule.json from repository if direct Yandex Disk check didn't produce updates
+  if (!nextSchedule) {
+    try {
+      let repoResp = await fetch(`./schedule.json?_t=${Date.now()}`);
+      if (!repoResp.ok) repoResp = await fetch(`./data/schedule.json?_t=${Date.now()}`);
+      if (repoResp.ok) {
+        const repoData = await repoResp.json();
+        if (repoData && repoData.groups && repoData.schedules) {
+          const hasBetter = hasBetterRoomCoverage(scheduleData, repoData);
+          const isNewer = Boolean(repoData.lastUpdated && repoData.lastUpdated > (scheduleData?.lastUpdated || 0));
+          const isDiffFile = Boolean(repoData.fileName && repoData.fileName !== scheduleData?.fileName);
+          const isDiffSig = Boolean(repoData.sourceSignature && repoData.sourceSignature !== scheduleData?.sourceSignature);
+          if (hasBetter || isNewer || isDiffFile || isDiffSig || isManual) {
+            const prunedRepo = pruneScheduleData(normalizeScheduleData(repoData));
+            nextSchedule = mergeScheduleData(scheduleData, prunedRepo);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  return nextSchedule;
+}
+
 // Reset schedule to bundled defaults
 async function resetSchedule() {
-  localStorage.removeItem('mabiu_schedule_data');
   showToast('Сброс к исходному расписанию...');
   try {
-    let resp = await fetch(`./schedule.json?_t=${Date.now()}`);
-    if (!resp.ok) resp = await fetch(`./data/schedule.json?_t=${Date.now()}`);
-    if (resp.ok) {
-      scheduleData = pruneScheduleData(normalizeScheduleData(await resp.json()));
-      saveScheduleDataSafe(scheduleData);
-      if (currentGroup && scheduleData.groups && !scheduleData.groups.includes(currentGroup)) {
-        currentGroup = null;
-        localStorage.removeItem('mabiu_group');
-        updateGroupLabelUI();
-      }
-      updateSettingsLabels();
-      selectedDateStr = getTodayDateStr();
-      setupDaysCarousel(true);
-      renderLessons();
-      updateTickerOnce();
-      closeSettingsModal();
-      showToast('Расписание успешно сброшено!');
-      if (!currentGroup) {
-        openGroupModal({ autoFocus: false });
-      }
+    scheduleData = await loadPublishedSchedule();
+    saveScheduleDataSafe(scheduleData);
+    if (currentGroup && scheduleData.groups && !scheduleData.groups.includes(currentGroup)) {
+      currentGroup = null;
+      localStorage.removeItem('mabiu_group');
+      updateGroupLabelUI();
+    }
+    updateSettingsLabels();
+    selectedDateStr = getTodayDateStr();
+    setupDaysCarousel(true);
+    renderLessons();
+    updateTickerOnce();
+    closeSettingsModal();
+    showToast('Расписание успешно сброшено!');
+    if (!currentGroup) {
+      openGroupModal({ autoFocus: false });
     }
   } catch (err) {
     showToast('Не удалось загрузить исходное расписание');

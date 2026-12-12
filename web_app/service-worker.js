@@ -1,9 +1,9 @@
-const CACHE_NAME = 'mabiu-schedule-v16';
+const CACHE_NAME = 'mabiu-schedule-v17';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
-  './style.css?v=15',
-  './app.js?v=15',
+  './style.css?v=16',
+  './app.js?v=17',
   './manifest.json',
   './favicon.svg',
   './icon-192.png',
@@ -26,7 +26,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        keys.filter((key) => key.startsWith('mabiu-schedule-') && key !== CACHE_NAME).map((key) => caches.delete(key))
       );
     })
   );
@@ -34,6 +34,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
 
   // NEVER intercept cross-origin requests (Yandex Disk API, downloads, CDNs)
@@ -43,13 +44,13 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Network-First for API and schedule.json: ALWAYS get latest schedule from network!
-  if (url.pathname.includes('/api/schedule') || url.pathname.includes('schedule.json')) {
+  if (url.pathname.endsWith('/api/schedule') || url.pathname.endsWith('/schedule.json') || event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
           if (response && response.status === 200) {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {}));
           }
           return response;
         })
@@ -65,7 +66,7 @@ self.addEventListener('fetch', (event) => {
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {}));
           }
           return networkResponse;
         })
