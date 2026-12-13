@@ -460,7 +460,8 @@ def sync_exams(items):
     try:
         with open(EXAMS_JSON_PATH, encoding='utf-8') as existing:
             saved = json.load(existing)
-            if saved.get('sourceSignature') == signature and saved.get('groups'):
+            disk_signature = saved.get('diskSourceSignature', saved.get('sourceSignature'))
+            if disk_signature == signature and saved.get('groups'):
                 return
     except (OSError, ValueError):
         pass
