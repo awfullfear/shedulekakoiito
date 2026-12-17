@@ -411,6 +411,7 @@ try {
   const cachedExams = JSON.parse(localStorage.getItem('mabiu_exams'));
   if (cachedExams?.groups && cachedExams.sourceSignature) examData = cachedExams;
 } catch (_) {}
+const holidayDate = '2027-01-01';
 let selectedDateStr = getTodayDateStr();
 let tickerTimerId = null;
 
@@ -1021,10 +1022,14 @@ async function initApp() {
   selectedDateStr = getTodayDateStr();
   setupDaysCarousel(true);
   renderLessons();
+  if (location.hash === '#new-year') {
+    scheduleView = 'day';
+    selectDay(holidayDate);
+  }
   startLiveTicker();
 
   // Prompt user to pick direction immediately if not saved yet
-  if (!currentGroup && scheduleView !== 'exams') {
+  if (!currentGroup && scheduleView !== 'exams' && selectedDateStr !== holidayDate) {
     openGroupModal({ autoFocus: false });
   }
 
@@ -1082,6 +1087,7 @@ function getSortedAvailableDates() {
   const todayStr = getTodayDateStr();
   const dateSet = new Set();
   dateSet.add(todayStr);
+  if (todayStr <= shiftDateStr(holidayDate, 7)) dateSet.add(holidayDate);
 
   const groupSchedule = currentGroup ? scheduleData?.schedules?.[currentGroup] : null;
 
@@ -1147,11 +1153,12 @@ function setupDaysCarousel(preferToday = false) {
     const pill = document.createElement('div');
     pill.className = `day-pill ${isWeekend ? 'weekend' : ''} ${isActive ? 'active' : ''}`;
     pill.dataset.date = dStr;
+    if (dStr === holidayDate) pill.classList.add("holiday-date");
     const hasChanges = Boolean(getDayChanges(dStr));
     if (hasChanges) pill.title = formatDateToRu(dStr) + ' · есть изменения';
 
     pill.innerHTML = `
-      <span class="day-name">${dayNamesShort[dow]}</span>
+      <span class="day-name">${dStr === holidayDate ? "🎁 Янв" : dayNamesShort[dow]}</span>
       <span class="day-number">${d}</span>
       ${isToday ? '<span class="today-dot"></span>' : ''}
       ${hasChanges ? '<span class="day-change-dot" aria-label="Есть изменения"></span>' : ''}
@@ -1458,8 +1465,9 @@ function renderWeek(groupDays, start, exams) {
     return '<section class="week-day' + (date === today ? ' week-day-today' : '') + '">' +
       '<button class="week-day-link" type="button" data-open-date="' + date + '">' +
       escapeHtml(formatDateToRu(date)) + (date === today ? '<span>Сегодня</span>' : '') + '</button>' +
+      (date === holidayDate ? holidayCard() : "") +
       renderChangeMessages(changes?.removed) +
-      (entries ? '<ul class="week-lessons">' + entries + '</ul>' :
+      (date === holidayDate && !entries ? '' : entries ? '<ul class="week-lessons">' + entries + '</ul>' :
         '<p class="week-empty">' + (Object.hasOwn(groupDays, date) ? 'Пар нет' : 'Нет данных') + '</p>') +
       '</section>';
   }).join('') + '</div>';
@@ -1495,6 +1503,10 @@ function renderLessons() {
     renderExams();
     return;
   }
+  if (!showWeek && selectedDateStr === holidayDate) {
+    lessonsList.innerHTML = holidayCard();
+    if (!currentGroup) return;
+  }
   if (!currentGroup) {
     lessonsList.innerHTML = `
       <div class="empty-card">
@@ -1526,6 +1538,7 @@ function renderLessons() {
   const lessons = dayWithExams(groupDays, selectedDateStr, exams);
   const changes = getDayChanges(selectedDateStr);
   const removed = renderChangeMessages(changes?.removed);
+  if (selectedDateStr === holidayDate && !lessons.length) return;
 
   if (lessons.length === 0) {
     // Empty state
@@ -1551,7 +1564,7 @@ function renderLessons() {
     return;
   }
 
-  lessonsList.innerHTML = removed;
+  lessonsList.insertAdjacentHTML("beforeend", removed);
   // Render Lesson Cards
   lessons.forEach((lesson) => {
     const card = document.createElement('div');
@@ -2579,6 +2592,10 @@ function setupEventListeners() {
   previousWeekBtn.addEventListener('click', () => navigateWeek(-1));
   nextWeekBtn.addEventListener('click', () => navigateWeek(1));
   lessonsList.addEventListener('click', event => {
+    if (event.target.closest('.holiday-play')) {
+      openSnowMail();
+      return;
+    }
     const date = event.target.closest('[data-open-date]')?.dataset.openDate;
     if (!date) return;
     scheduleView = 'day';
@@ -2660,3 +2677,178 @@ document.addEventListener('DOMContentLoaded', () => {
   setupEventListeners();
   initApp();
 });
+
+function holidayCard() {
+  return `<section class="snow-invite">
+    <strong>Снежная почта</strong>
+    <p>Лови подарки в санки и уворачивайся от снежков. У тебя 30 секунд!</p>
+    <button class="holiday-play" type="button">Играть</button>
+  </section>`;
+}
+
+function openSnowMail() {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'snow-mail';
+  dialog.setAttribute('aria-label', 'Снежная почта');
+  dialog.innerHTML = `<div class="snow-bar"><b>Снежная почта</b>
+    <output></output><button type="button" aria-label="Закрыть игру">×</button></div>
+    <canvas width="720" height="840" tabindex="0" aria-label="Лови подарки. Управление пальцем или стрелками"></canvas>
+    <div class="snow-footer"><span>Веди пальцем или жми ← →</span><button class="holiday-play">Начать</button></div>`;
+  document.body.append(dialog);
+  const canvas = dialog.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
+  const output = dialog.querySelector('output');
+  const caption = dialog.querySelector('.snow-footer span');
+  const start = dialog.querySelector('.holiday-play');
+  const keys = new Set();
+  const flakes = Array.from({ length: 68 }, () => ({
+    x: Math.random() * 360, y: Math.random() * 420, size: 0.6 + Math.random() * 1.5
+  }));
+  const sky = ctx.createLinearGradient(0, 0, 0, 420);
+  sky.addColorStop(0, '#101e48');
+  sky.addColorStop(0.65, '#176b82');
+  sky.addColorStop(1, '#81dcd5');
+  let score = 0;
+  let best = Number(localStorage.getItem('snow-mail-best')) || 0;
+  let elapsed = 0;
+  let previous = 0;
+  let nextDrop = 0;
+  let frame;
+  let sled = 180;
+  let drops = [];
+
+  function circle(x, y, radius, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function paint() {
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 360, 420);
+    circle(290, 66, 42, '#fff3bc19');
+    circle(290, 66, 29, '#ffefbf');
+    for (const f of flakes) circle(f.x, (f.y + elapsed * 14 * f.size) % 420, f.size, '#ffffffaa');
+    for (let i = 0; i < 13; i++) {
+      const x = i * 31;
+      const height = 50 + (i * 43) % 82;
+      ctx.fillStyle = i % 2 ? '#0c4856' : '#103952';
+      for (let j = 0; j < 3; j++) {
+        const top = 371 - height + j * height / 4;
+        ctx.beginPath();
+        ctx.moveTo(x, top);
+        ctx.lineTo(x - 15 - j * 6, top + height / 2);
+        ctx.lineTo(x + 15 + j * 6, top + height / 2);
+        ctx.fill();
+        circle(x + (j % 2 ? 8 : -6), top + height / 3, 2, '#ffd980');
+      }
+    }
+    circle(60, 780, 422, '#cef0fb');
+    circle(296, 836, 464, '#edfaff');
+    for (const drop of drops) {
+      const { x, y } = drop;
+      if (drop.snow) {
+        circle(x, y, 13, '#bbe5ff');
+        circle(x - 2, y - 2, 10, 'white');
+      } else {
+        ctx.fillStyle = drop.gold ? '#ffc934' : '#ef4057';
+        ctx.fillRect(x - 12, y - 10, 24, 22);
+        ctx.fillRect(x - 14, y - 12, 28, 6);
+        ctx.fillStyle = drop.gold ? '#af421f' : '#ffe499';
+        ctx.fillRect(x - 2, y - 12, 5, 24);
+        circle(x - 4, y - 14, 4, ctx.fillStyle);
+        circle(x + 4, y - 14, 4, ctx.fillStyle);
+      }
+    }
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#84342a';
+    ctx.beginPath();
+    ctx.moveTo(sled - 31, 384);
+    ctx.lineTo(sled + 26, 384);
+    ctx.quadraticCurveTo(sled + 38, 384, sled + 36, 372);
+    ctx.stroke();
+    ctx.fillStyle = '#864334';
+    ctx.fillRect(sled - 20, 373, 5, 10);
+    ctx.fillRect(sled + 15, 373, 5, 10);
+    ctx.fillStyle = '#d52e42';
+    ctx.fillRect(sled - 29, 355, 58, 21);
+    ctx.fillStyle = '#ffd36e';
+    ctx.fillRect(sled - 31, 355, 62, 5);
+    ctx.fillRect(sled - 3, 355, 6, 21);
+    output.textContent = score + ' очк. · ' + Math.ceil(30 - elapsed) + ' с';
+  }
+
+  function move(x) {
+    sled = Math.max(36, Math.min(324, x));
+  }
+
+  function tick(now) {
+    if (!dialog.open) return;
+    const dt = previous ? Math.min((now - previous) / 1000, 0.1) : 0;
+    previous = now;
+    elapsed = Math.min(30, elapsed + dt);
+    move(sled + (Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'))) * 320 * dt);
+    if (elapsed >= nextDrop) {
+      const roll = Math.random();
+      drops.push({ x: 20 + Math.random() * 320, y: -15, snow: roll < 0.24, gold: roll > 0.87 });
+      nextDrop = elapsed + 0.78 - elapsed * 0.012;
+    }
+    drops = drops.filter(drop => {
+      drop.y += (150 + elapsed * 4) * dt;
+      if (drop.y >= 343 && drop.y <= 375 && Math.abs(drop.x - sled) <= 38) {
+        score = Math.max(0, score + (drop.snow ? -2 : drop.gold ? 3 : 1));
+        return false;
+      }
+      return drop.y < 440;
+    });
+    paint();
+    if (elapsed < 30) {
+      frame = requestAnimationFrame(tick);
+    } else {
+      best = Math.max(best, score);
+      caption.textContent = 'С Новым годом! Рекорд — ' + best;
+      start.textContent = 'Ещё раз';
+      start.hidden = false;
+      try { localStorage.setItem('snow-mail-best', String(best)); } catch {}
+    }
+  }
+
+  function steer(event) {
+    const rect = canvas.getBoundingClientRect();
+    move((event.clientX - rect.left) * 360 / rect.width);
+  }
+  canvas.onpointerdown = event => {
+    canvas.setPointerCapture(event.pointerId);
+    steer(event);
+  };
+  canvas.onpointermove = event => {
+    if (event.buttons || event.pointerType === 'mouse') steer(event);
+  };
+  canvas.onkeydown = event => {
+    if (['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      event.preventDefault();
+      keys.add(event.key);
+    }
+  };
+  canvas.onkeyup = event => keys.delete(event.key);
+  canvas.onblur = () => keys.clear();
+  start.onclick = () => {
+    score = elapsed = previous = nextDrop = 0;
+    drops = [];
+    sled = 180;
+    start.hidden = true;
+    caption.textContent = 'Подарок +1 · Золотой +3 · Снежок −2';
+    canvas.focus();
+    frame = requestAnimationFrame(tick);
+  };
+  dialog.querySelector('.snow-bar button').onclick = () => dialog.close();
+  dialog.onclose = () => {
+    cancelAnimationFrame(frame);
+    dialog.remove();
+  };
+  paint();
+  dialog.showModal();
+  start.focus();
+}
