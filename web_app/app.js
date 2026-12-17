@@ -2729,28 +2729,22 @@ function openSnowMail() {
   let drops = [];
 
   const bosses = [
-    ['Декан Мороз', '⛄', '#bc3155', 6, 2.4],
-    ['Ёлка-двоечница', '🎄', '#08745d', 9, 2.1],
-    ['Пингвин-завхоз', '🐧', '#365abd', 12, 1.9],
-    ['Мандаринатор', '🍊', '#bc500c', 15, 1.7],
-    ['Ректор Метель', '🌪️', '#7329a6', 21, 1.45]
+    ['Декан Мороз', '⛄', '#bc3155', 8, 2.05],
+    ['Ёлка-двоечница', '🎄', '#08745d', 11, 1.8],
+    ['Пингвин-завхоз', '🐧', '#365abd', 14, 1.6],
+    ['Мандаринатор', '🍊', '#bc500c', 18, 1.45],
+    ['Ректор Метель', '🌪️', '#7329a6', 25, 1.2]
   ];
   const items = [
-    { name: 'Золотая лихорадка', hint: '+6% к шансу золотого подарка', cost: 18, max: 3 },
-    { name: 'Заморозка', hint: 'Золото замедляет снег на 1 с за уровень', cost: 25, max: 3 },
-    { name: 'Хлопушка', hint: 'Стирает снег каждые 8 / 6 / 4 подарка', cost: 35, max: 3 }
+    { name: 'Золотая лихорадка', hint: '+3 п. п. к шансу золота за уровень', cost: 15, max: 2 },
+    { name: 'Заморозка', hint: 'Золото замедляет снег на 30% на 0,7 / 1,4 с', cost: 20, max: 2 },
+    { name: 'Хлопушка', hint: 'Убирает ближайший снежок каждые 8 / 6 подарков', cost: 24, max: 2 }
   ];
   const saveKey = 'snow-mail-progress';
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(saveKey)) || {}; } catch {}
-  const levels = items.map((item, i) => Math.min(item.max, Math.max(0, Number(saved.version === 2 && saved.levels?.[i]) || 0)));
-  let coins = Number(saved.coins) || 0;
-  if (saved.version !== 2) {
-    [15, 25, 20].forEach((cost, i) => {
-      const n = Number(saved.levels?.[i]) || 0;
-      coins += cost * n * (n + 1) / 2;
-    });
-  }
+  const levels = items.map(() => 0);
+  let coins = 0;
   best = Math.max(best, Number(saved.best) || 0);
   let mode = 'ready';
   let hearts = 3;
@@ -2764,7 +2758,7 @@ function openSnowMail() {
   function save() {
     best = Math.max(score, best);
     try {
-      localStorage.setItem(saveKey, JSON.stringify({ version: 2, coins, levels, best }));
+      localStorage.setItem(saveKey, JSON.stringify({ best }));
     } catch {}
   }
 
@@ -2778,10 +2772,12 @@ function openSnowMail() {
       state === 'paused' ? 'Пит-стоп' : 'Ночная смена';
     dialog.querySelector('p').textContent = ['over', 'won'].includes(state)
       ? 'Очки ' + score + ' · Рекорд ' + best + ' · Боссов побеждено ' + (wave - 1)
-      : 'Пальцем или стрелками лови подарки. Урон 1, золотой — 3. Каждый снежок −1 ♥. Победи всех пятерых!';
+      : state === 'paused' ? 'Покупки действуют до конца забега. После боссов лечения нет.'
+      : 'Пальцем или стрелками лови подарки. Урон 1, золотой — 3. Каждый снежок −1 ♥. Монеты и покупки сгорают при рестарте.';
     start.textContent = state === 'paused' ? 'Продолжить' : state !== 'ready' ? 'Ещё раз' : 'Поехали!';
     upgrades.replaceChildren();
-    items.forEach((item, i) => {
+    upgrades.hidden = state !== "paused";
+    if (state === "paused") items.forEach((item, i) => {
       const button = document.createElement('button');
       const price = item.cost * (levels[i] + 1);
       const full = levels[i] >= item.max;
@@ -2918,7 +2914,7 @@ function openSnowMail() {
     output.textContent = score + ' ★ · ' + coins + ' 🪙';
     caption.textContent = mode === 'playing'
       ? '♥ ' + hearts + '  ·  ×' + multiplier() + '  ·  ' + (boss ? 'Босс ' + wave + '/5' : 'Босс через ' + Math.ceil(bossAt - elapsed) + ' с')
-      : 'Рекорд ' + best + ' · Улучшения сохраняются';
+      : 'Рекорд ' + best + ' · Покупки на забег';
   }
 
   function multiplier() {
@@ -2932,11 +2928,18 @@ function openSnowMail() {
       pop('−1 ♥', sled, 330, '#ffb9c9');
       return;
     }
-    if (drop.gold && levels[1]) slowUntil = elapsed + levels[1];
+    if (drop.gold && levels[1]) slowUntil = elapsed + 0.7 * levels[1];
     if (levels[2] && ++charge >= 10 - 2 * levels[2]) {
-      charge = 0;
-      clearSnow = true;
-      pop('ХЛОП!', 180, 240);
+      const distance = d => Math.hypot(d.x - sled, d.y - 360);
+      let nearest = null;
+      for (const d of drops) {
+        if (d.snow && !d.popped && d.y < 343 && (!nearest || distance(d) < distance(nearest))) nearest = d;
+      }
+      if (nearest) {
+        charge = 0;
+        nearest.popped = true;
+        pop('ХЛОП!', nearest.x, nearest.y);
+      }
     }
     const value = drop.gold ? 3 : 1;
     combo++;
@@ -2946,14 +2949,13 @@ function openSnowMail() {
     if (boss) {
       boss.hp -= value;
       if (boss.hp <= 0) {
-        coins += 15;
+        coins += 4;
         score += 50 * wave;
-        hearts = Math.min(3, hearts + 1);
-        pop('Зачёт автоматом! +15 🪙', 180, 190);
+        pop('Зачёт автоматом! +4 🪙', 180, 190);
         boss = null;
         wave++;
         clearSnow = true;
-        bossAt = elapsed + 8;
+        bossAt = elapsed + 5;
       }
     }
     save();
@@ -2974,7 +2976,7 @@ function openSnowMail() {
       boss.x = 180 + Math.sin(elapsed * 1.9) * 124;
       if (elapsed >= boss.fireAt) {
         for (const x of boss.targets) {
-          drops.push({ x, y: 120, snow: true, speed: 280 + wave * 24 });
+          drops.push({ x, y: 120, snow: true, speed: 310 + wave * 22 });
         }
         boss.shots++;
         boss.targets = [];
@@ -2986,13 +2988,13 @@ function openSnowMail() {
     if (elapsed >= nextDrop) {
       const roll = Math.random();
       drops.push({ x: 28 + Math.random() * 304, y: boss ? 122 : -15,
-        snow: roll < (boss ? 0.12 : 0.24), gold: roll > 0.86 - levels[0] * 0.06,
-        speed: Math.min(305, 155 + elapsed * 1.3) });
-      nextDrop = elapsed + Math.max(0.35, 0.67 - elapsed * 0.003);
+        snow: roll < (boss ? 0.16 + wave * 0.02 : 0.30), gold: roll > 0.91 - levels[0] * 0.03,
+        speed: Math.min(335, 195 + elapsed * 1.4) });
+      nextDrop = elapsed + Math.max(0.36, 0.58 - elapsed * 0.002);
     }
     drops = drops.filter(drop => {
-      if (wave > bosses.length || (clearSnow && drop.snow)) return false;
-      drop.y += drop.speed * dt * (drop.snow && elapsed < slowUntil ? 0.45 : 1);
+      if (drop.popped || wave > bosses.length || (clearSnow && drop.snow)) return false;
+      drop.y += drop.speed * dt * (drop.snow && elapsed < slowUntil ? 0.7 : 1);
       const reach = drop.snow ? 35 : 40;
       if (hearts && drop.y >= 343 && drop.y <= 375 && Math.abs(drop.x - sled) <= reach) {
         collect(drop);
@@ -3002,10 +3004,8 @@ function openSnowMail() {
       if (!drop.snow) combo = 0;
       return false;
     });
-    if (clearSnow) {
-      drops = drops.filter(drop => !drop.snow);
-      clearSnow = false;
-    }
+    if (clearSnow || levels[2]) drops = drops.filter(d => !d.popped && !(clearSnow && d.snow));
+    clearSnow = false;
     if (wave > bosses.length) return showPanel('won');
     effects = effects.filter(effect => effect.until > elapsed);
     if (!hearts) {
@@ -3043,7 +3043,9 @@ function openSnowMail() {
   canvas.onblur = () => keys.clear();
   start.onclick = () => {
     if (mode !== 'paused') {
-      score = elapsed = nextDrop = combo = charge = slowUntil = 0;
+      levels.fill(0);
+      clearSnow = false;
+      coins = score = elapsed = nextDrop = combo = charge = slowUntil = 0;
       hearts = 3;
       bossAt = 10;
       wave = 1;
