@@ -7,6 +7,7 @@ Runs locally or via GitHub Actions.
 
 import os
 import sys
+import time
 import json
 import re
 import datetime
@@ -30,14 +31,18 @@ def _find_curl():
     import shutil
     return shutil.which('curl') or shutil.which('curl.exe') or 'curl'
 
-def fetch_yandex_disk_items(extensions=('.xlsx',)):
-    api_url = f'https://cloud-api.yandex.net/v1/disk/public/resources?public_key={urllib.parse.quote(PUBLIC_KEY, safe="")}&limit=100'
+MONTHS = 'январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь'.split()
+
+
+def read_disk_folder(path):
+    query = urllib.parse.urlencode({'public_key': PUBLIC_KEY, 'limit': 100, 'path': path})
+    api_url = 'https://cloud-api.yandex.net/v1/disk/public/resources?' + query
     data = None
     curl_bin = _find_curl()
     import subprocess
     for attempt in range(3):
         try:
-            res = subprocess.run([curl_bin, '-4', '-s', '-L', '--connect-timeout', '10', '--max-time', '35', api_url], capture_output=True, text=True, encoding='utf-8')
+            res = subprocess.run([curl_bin, '-4', '-fsS', '-L', '--connect-timeout', '10', '--max-time', '35', api_url], capture_output=True, text=True, encoding='utf-8')
             if res.returncode == 0 and res.stdout and res.stdout.startswith('{'):
                 data = json.loads(res.stdout)
                 if data: break
@@ -56,10 +61,21 @@ def fetch_yandex_disk_items(extensions=('.xlsx',)):
         time.sleep(1)
     if not data:
         raise RuntimeError('Could not read the public Yandex.Disk folder')
-    items = data.get('_embedded', {}).get('items', [])
-    xlsx_items = [it for it in items if it.get('name', '').lower().endswith(extensions) and it.get('file')]
-    xlsx_items.sort(key=lambda x: x.get('modified', ''), reverse=True)
-    return xlsx_items
+    if '_embedded' not in data:
+        raise RuntimeError(f'Cannot list Yandex.Disk folder {path}')
+    return data['_embedded']['items']
+
+
+def fetch_yandex_disk_items(extensions=('.xlsx',)):
+    items = read_disk_folder('/')
+    today = get_msk_today_date()
+    relevant = {MONTHS[(today.month - 1 + offset) % 12] for offset in (-1, 0, 1)}
+    for folder in list(items):
+        if folder.get('type') == 'dir' and folder['name'].strip().lower() in relevant:
+            items.extend(read_disk_folder(folder['path']))
+    files = [item for item in items if item.get('file') and item['name'].lower().endswith(extensions)]
+    return sorted(files, key=lambda item: item.get('modified', ''), reverse=True)
+
 
 def download_file(file_url, dest_path):
     if os.path.exists(dest_path):
@@ -71,7 +87,7 @@ def download_file(file_url, dest_path):
         import subprocess
         curl_bin = _find_curl()
         for _ in range(3):
-            res = subprocess.run([curl_bin, '-4', '-s', '-L', '--max-time', '45', '-o', dest_path, file_url])
+            res = subprocess.run([curl_bin, '-4', '-fsS', '-L', '--max-time', '45', '-o', dest_path, file_url])
             if res.returncode == 0 and os.path.exists(dest_path) and os.path.getsize(dest_path) > 0:
                 return os.path.getsize(dest_path)
     except Exception:
@@ -383,6 +399,8 @@ def parse_workbook(file_path, file_name):
     }
 
 def exam_cell_text(value):
+    if value is None:
+        return ''
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return ' '.join(str(value).split())
@@ -392,25 +410,36 @@ def parse_exam_workbook(file_path):
     import xlrd
 
     header_names = ('группа', 'дата', 'время', 'аудитория', 'дисциплина', 'вид мероприятия', 'преподаватель')
-    workbook = xlrd.open_workbook(file_path, on_demand=True)
+    modern = str(file_path).lower().endswith('.xlsx')
+    if modern:
+        workbook = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
+        sheets = ((sheet.title, sheet.values) for sheet in workbook)
+        datemode = int(workbook.epoch.year == 1904)
+    else:
+        workbook = xlrd.open_workbook(file_path, on_demand=True)
+        sheets = ((sheet.name, (sheet.row_values(i) for i in range(sheet.nrows))) for sheet in workbook.sheets())
+        datemode = workbook.datemode
     by_group = {}
     try:
-        for sheet in workbook.sheets():
-            for row in range(min(sheet.nrows, 30)):
-                headers = [exam_cell_text(value).casefold() for value in sheet.row_values(row)]
-                if all(name in headers for name in header_names):
-                    break
-            else:
-                continue
-            columns = [headers.index(name) for name in header_names]
-            for row in range(row + 1, sheet.nrows):
-                group, date, time, room, subject, kind, teacher = [sheet.cell_value(row, col) for col in columns]
-                if not any((group, date, time, subject)):
+        for name, rows in sheets:
+            columns = None
+            for row, values in enumerate(rows, 1):
+                if columns is None:
+                    if row > 30:
+                        break
+                    headers = [exam_cell_text(value).casefold() for value in values]
+                    if all(label in headers for label in header_names):
+                        columns = [headers.index(label) for label in header_names]
+                    continue
+                group, date, time, room, subject, kind, teacher = [values[col] for col in columns]
+                if not re.search(r"(?<!\d)26\s*/", exam_cell_text(group)):
                     continue
                 try:
-                    date_value = (xlrd.xldate_as_datetime(date, workbook.datemode).date().isoformat()
+                    date_value = (xlrd.xldate_as_datetime(date, datemode).date().isoformat()
                                   if isinstance(date, (float, int)) else parse_date(date))
-                    if isinstance(time, (float, int)):
+                    if isinstance(time, (datetime.time, datetime.datetime)):
+                        time_value = time.strftime("%H:%M")
+                    elif isinstance(time, (float, int)):
                         if not 0 <= time < 1:
                             raise ValueError('invalid time')
                         minutes = round(time * 24 * 60)
@@ -420,10 +449,7 @@ def parse_exam_workbook(file_path):
                     if not group or not date_value or not subject:
                         raise ValueError('missing group, date or subject')
                 except (TypeError, ValueError) as error:
-                    raise ValueError(f'{sheet.name}, row {row + 1}: {error}') from error
-
-                if not re.search(r"(?<!\d)26\s*/", exam_cell_text(group)):
-                    continue
+                    raise ValueError(f'{name}, row {row}: {error}') from error
 
                 display_subject = re.sub(r'\s+\([^()]*Д\s*№\s*\d+[^()]*\)$', '', exam_cell_text(subject), flags=re.I)
                 entry = {
@@ -432,11 +458,14 @@ def parse_exam_workbook(file_path):
                     'subject': display_subject,
                     'room': exam_cell_text(room),
                     'teacher': exam_cell_text(teacher),
-                    'lessonType': 'Дифференцированный зачёт' if exam_cell_text(kind).upper() == 'ЗД' else 'Зачёт',
+                    'lessonType': 'Дифференцированный зачёт' if exam_cell_text(kind).upper().startswith(('ЗД', 'ДИФ')) else 'Зачёт',
                 }
                 by_group.setdefault(exam_cell_text(group), []).append(entry)
     finally:
-        workbook.release_resources()
+        if modern:
+            workbook.close()
+        else:
+            workbook.release_resources()
 
     if not by_group:
         raise ValueError('No exam schedule rows found')
@@ -449,7 +478,7 @@ def parse_exam_workbook(file_path):
 def sync_exams(items):
     import tempfile
 
-    source = next((item for item in items if item['name'].lower().endswith('.xls')
+    source = next((item for item in items if item['name'].lower().endswith(('.xls', '.xlsx'))
                    and re.search(r'зач[её]т', item['name'], re.I)
                    and re.search(r'\bочная\b', item['name'], re.I)), None)
     if not source:
@@ -467,7 +496,7 @@ def sync_exams(items):
         pass
 
     with tempfile.TemporaryDirectory(prefix='mabiu_exams_') as temp_dir:
-        workbook_path = os.path.join(temp_dir, 'exams.xls')
+        workbook_path = os.path.join(temp_dir, 'exams' + os.path.splitext(source['name'])[1])
         download_file(source['file'], workbook_path)
         groups = parse_exam_workbook(workbook_path)
 
@@ -491,11 +520,20 @@ def main():
     items = [item for item in files if item['name'].lower().endswith('.xlsx')
              and not re.search(r'зач[её]т', item['name'], re.I)]
     if not items:
-        raise RuntimeError('No .xlsx files found on Yandex.Disk')
+        if os.path.isfile(DATA_SCHEDULE_JSON_PATH):
+            print('::warning::No class workbook available. Keeping published classes.')
+            return
+        raise RuntimeError('No class workbook or saved schedule')
 
     today_msk = get_msk_today_date()
     cutoff_str = get_retention_cutoff(today_msk)
 
+    # Moving an old workbook into an archive changes its modified timestamp.
+    def current_month(item):
+        month = item.get('path', '').strip('/').split('/')[0].lower()
+        return month == MONTHS[today_msk.month - 1] or '/' not in item.get('path', '').strip('/')
+
+    items.sort(key=current_month, reverse=True)
     latest = items[0]
     latest_name = latest['name']
     mod = latest.get('modified')
