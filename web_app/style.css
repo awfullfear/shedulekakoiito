@@ -2024,3 +2024,37 @@ html[data-emojis="off"] .status-fallback-icon {
 .snow-bar output { white-space: nowrap; }
 .snow-footer { justify-content: center; }
 body:has(.snow-mail[open]) { overflow: hidden; }
+.snow-stage { position: relative; }
+.snow-panel {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 14px;
+  background: #0c2247de;
+  text-align: center;
+  scrollbar-width: thin;
+}
+.snow-panel h2 { font-size: 22px; color: #ffdb86; }
+.snow-panel p { margin: 6px auto 10px; font-size: 13px; line-height: 1.35; }
+.snow-upgrades { display: grid; gap: 6px; margin-bottom: 12px; }
+.snow-upgrades button, .snow-shop {
+  background: #20486b;
+  color: #fff;
+  border: 1px solid #609fc4;
+  border-radius: 12px;
+  padding: 9px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.snow-upgrades button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  gap: 6px;
+}
+.snow-upgrades small { display: block; font-weight: 400; margin-top: 3px; color: #c9e8fe; }
+.snow-upgrades b { white-space: nowrap; color: #ffdb86; }
+.snow-upgrades button:disabled { background: #182f4a; border-color: #405d80; cursor: default; }
+.snow-upgrades button:disabled b { color: #b6c8dd; }
+.snow-footer { justify-content: space-around; font-weight: 600; }

@@ -2681,7 +2681,7 @@ document.addEventListener('DOMContentLoaded', () => {
 function holidayCard() {
   return `<section class="snow-invite">
     <strong>Снежная почта</strong>
-    <p>Лови подарки в санки и уворачивайся от снежков. У тебя 30 секунд!</p>
+    <p>Лови подарки, прокачивай санки и победи Декана Мороза. Сколько волн продержишься?</p>
     <button class="holiday-play" type="button">Играть</button>
   </section>`;
 }
@@ -2692,10 +2692,20 @@ function openSnowMail() {
   dialog.setAttribute('aria-label', 'Снежная почта');
   dialog.innerHTML = `<div class="snow-bar"><b>Снежная почта</b>
     <output></output><button type="button" aria-label="Закрыть игру">×</button></div>
-    <canvas width="720" height="840" tabindex="0" aria-label="Лови подарки. Управление пальцем или стрелками"></canvas>
-    <div class="snow-footer"><span>Веди пальцем или жми ← →</span><button class="holiday-play">Начать</button></div>`;
+    <div class="snow-stage">
+      <canvas width="720" height="840" tabindex="0" aria-label="Управляй санками пальцем или стрелками"></canvas>
+      <div class="snow-panel">
+        <h2></h2><p></p><div class="snow-upgrades"></div>
+        <button class="holiday-play">Начать</button>
+      </div>
+    </div>
+    <div class="snow-footer"><span></span><button class="snow-shop">Магазин</button></div>`;
   document.body.append(dialog);
+  const panel = dialog.querySelector('.snow-panel');
+  const shop = dialog.querySelector('.snow-shop');
+  const upgrades = dialog.querySelector('.snow-upgrades');
   const canvas = dialog.querySelector('canvas');
+
   const ctx = canvas.getContext('2d');
   ctx.scale(2, 2);
   const output = dialog.querySelector('output');
@@ -2717,6 +2727,108 @@ function openSnowMail() {
   let frame;
   let sled = 180;
   let drops = [];
+
+  const items = [
+    { name: 'Магнит', hint: 'Лови подарки на 12 пикселей дальше', cost: 15, max: 4 },
+    { name: 'Запасная жизнь', hint: '+1 сердце в каждом забеге', cost: 25, max: 3 },
+    { name: 'Курьер-качок', hint: '+1 к урону по боссу', cost: 20, max: 3 }
+  ];
+  const saveKey = 'snow-mail-progress';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(saveKey)) || {}; } catch {}
+  const levels = items.map((item, i) => Math.min(item.max, Math.max(0, Number(saved.levels?.[i]) || 0)));
+  let coins = Number(saved.coins) || 0;
+  best = Math.max(best, Number(saved.best) || 0);
+  let mode = 'ready';
+  let hearts = 3 + levels[1];
+  let combo = 0;
+  let wave = 1;
+  let boss = null;
+  let bossAt = 18;
+  let immuneUntil = 0;
+  let effects = [];
+
+  function save() {
+    best = Math.max(score, best);
+    try {
+      localStorage.setItem(saveKey, JSON.stringify({ coins, levels, best }));
+    } catch {}
+  }
+
+  function showPanel(state) {
+    mode = state;
+    cancelAnimationFrame(frame);
+    keys.clear();
+    panel.hidden = false;
+    shop.hidden = true;
+    dialog.querySelector('h2').textContent = state === 'over' ? 'Санки в сугробе!' :
+      state === 'paused' ? 'Пит-стоп' : 'Ночная смена';
+    dialog.querySelector('p').textContent = state === 'over'
+      ? 'Очки ' + score + ' · Рекорд ' + best + ' · Боссов побеждено ' + (wave - 1)
+      : 'Лови подарки, избегай снежков. Каждый подарок бьёт босса. Управляй пальцем или стрелками.';
+    start.textContent = state === 'paused' ? 'Продолжить' : state === 'over' ? 'Ещё раз' : 'Поехали!';
+    upgrades.replaceChildren();
+    items.forEach((item, i) => {
+      const button = document.createElement('button');
+      const price = item.cost * (levels[i] + 1);
+      const full = levels[i] >= item.max;
+      button.disabled = full || coins < price;
+      button.innerHTML = '<span>' + item.name + ' · ' + levels[i] + '/' + item.max +
+        '<small>' + item.hint + '</small></span><b>' + (full ? 'Макс.' : price + ' 🪙') + '</b>';
+      button.onclick = () => {
+        if (levels[i] >= item.max || coins < price) return;
+        coins -= price;
+        levels[i]++;
+        if (i === 1 && state === 'paused') hearts++;
+        save();
+        showPanel(state);
+      };
+      upgrades.append(button);
+    });
+    paint();
+    start.focus();
+  }
+
+  function pop(text, x, y, color = '#ffdf74') {
+    effects.push({ text, x, y, color, until: elapsed + 0.75 });
+  }
+
+  function drawBoss() {
+    const x = boss.x;
+    ctx.fillStyle = '#091d38';
+    ctx.fillRect(22, 12, 316, 27);
+    ctx.fillStyle = '#bc3155';
+    ctx.fillRect(22, 12, 316 * boss.hp / boss.max, 27);
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 14px system-ui';
+    ctx.fillStyle = 'white';
+    ctx.fillText('ДЕКАН МОРОЗ  ·  ' + boss.hp + ' / ' + boss.max, 180, 31);
+    circle(x, 93, 34, '#d8f6ff');
+    circle(x, 78, 28, '#fff');
+    ctx.fillStyle = '#b82049';
+    ctx.fillRect(x - 31, 57, 62, 12);
+    ctx.fillRect(x - 22, 44, 44, 16);
+    ctx.fillRect(x - 29, 103, 58, 9);
+    circle(x - 10, 81, 4, '#102748');
+    circle(x + 10, 81, 4, '#102748');
+    ctx.fillStyle = '#ed852e';
+    ctx.fillRect(x - 3, 89, 17, 5);
+    ctx.strokeStyle = '#142141';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x - 17, 71);
+    ctx.lineTo(x - 5, 76);
+    ctx.moveTo(x + 17, 71);
+    ctx.lineTo(x + 5, 76);
+    ctx.stroke();
+    if (boss.target !== null) {
+      ctx.fillStyle = '#ff567c44';
+      ctx.fillRect(boss.target - 16, 123, 32, 257);
+      ctx.fillStyle = '#fff';
+      ctx.fillText('!', boss.target, 330);
+    }
+  }
+
 
   function circle(x, y, radius, color) {
     ctx.fillStyle = color;
@@ -2747,6 +2859,7 @@ function openSnowMail() {
     }
     circle(60, 780, 422, '#cef0fb');
     circle(296, 836, 464, '#edfaff');
+    if (boss) drawBoss();
     for (const drop of drops) {
       const { x, y } = drop;
       if (drop.snow) {
@@ -2777,42 +2890,110 @@ function openSnowMail() {
     ctx.fillStyle = '#ffd36e';
     ctx.fillRect(sled - 31, 355, 62, 5);
     ctx.fillRect(sled - 3, 355, 6, 21);
-    output.textContent = score + ' очк. · ' + Math.ceil(30 - elapsed) + ' с';
+    if (elapsed < immuneUntil) {
+      ctx.strokeStyle = '#62ebf8';
+      ctx.beginPath();
+      ctx.arc(sled, 368, 39, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 17px system-ui';
+    for (const effect of effects) {
+      ctx.fillStyle = effect.color;
+      ctx.fillText(effect.text, effect.x, effect.y - (elapsed + 0.75 - effect.until) * 60);
+    }
+    output.textContent = score + ' ★ · ' + coins + ' 🪙';
+    caption.textContent = mode === 'playing'
+      ? '♥ ' + hearts + '  ·  ×' + multiplier() + '  ·  ' + (boss ? 'Босс ' + wave : 'Босс через ' + Math.ceil(bossAt - elapsed) + ' с')
+      : 'Рекорд ' + best + ' · Улучшения сохраняются';
   }
 
-  function move(x) {
-    sled = Math.max(36, Math.min(324, x));
+  function multiplier() {
+    return 1 + Math.min(4, Math.floor(combo / 5));
+  }
+
+  function collect(drop) {
+    if (drop.snow) {
+      if (elapsed >= immuneUntil) {
+        hearts--;
+        immuneUntil = elapsed + 1.4;
+        combo = 0;
+        pop('−1 ♥', sled, 330, '#ffb9c9');
+      }
+      return;
+    }
+    const value = drop.gold ? 3 : 1;
+    combo++;
+    coins += value;
+    score += value * multiplier();
+    pop('+' + value * multiplier(), sled, 330);
+    if (boss) {
+      boss.hp -= value + levels[2];
+      if (boss.hp <= 0) {
+        coins += 15;
+        score += 50 * wave;
+        hearts = Math.min(3 + levels[1], hearts + 1);
+        pop('Зачёт автоматом! +15 🪙', 180, 190);
+        boss = null;
+        wave++;
+        bossAt = elapsed + 18;
+      }
+    }
+    save();
   }
 
   function tick(now) {
-    if (!dialog.open) return;
-    const dt = previous ? Math.min((now - previous) / 1000, 0.1) : 0;
+    if (!dialog.open || mode !== 'playing') return;
+    const dt = previous ? Math.min((now - previous) / 1000, 0.08) : 0;
     previous = now;
-    elapsed = Math.min(30, elapsed + dt);
-    move(sled + (Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'))) * 320 * dt);
+    elapsed += dt;
+    move(sled + (Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'))) * 365 * dt);
+    if (!boss && elapsed >= bossAt) {
+      const hp = 5 + wave * 2;
+      boss = { hp, max: hp, x: 180, target: null, fireAt: elapsed + 2 };
+      pop('СДАЁМ ПОДАРКИ!', 180, 200);
+    }
+    if (boss) {
+      boss.x = 180 + Math.sin(elapsed * 1.9) * 124;
+      if (elapsed >= boss.fireAt) {
+        drops.push({ x: boss.target, y: 120, snow: true, speed: 325 });
+        boss.target = null;
+        boss.fireAt = elapsed + Math.max(1.25, 2.4 - wave * 0.1);
+      } else if (boss.target === null && elapsed >= boss.fireAt - 0.7) {
+        boss.target = sled;
+      }
+    }
     if (elapsed >= nextDrop) {
       const roll = Math.random();
-      drops.push({ x: 20 + Math.random() * 320, y: -15, snow: roll < 0.24, gold: roll > 0.87 });
-      nextDrop = elapsed + 0.78 - elapsed * 0.012;
+      drops.push({ x: 28 + Math.random() * 304, y: boss ? 122 : -15,
+        snow: roll < (boss ? 0.12 : 0.24), gold: roll > 0.86,
+        speed: Math.min(305, 155 + elapsed * 1.3) });
+      nextDrop = elapsed + Math.max(0.35, 0.67 - elapsed * 0.003);
     }
     drops = drops.filter(drop => {
-      drop.y += (150 + elapsed * 4) * dt;
-      if (drop.y >= 343 && drop.y <= 375 && Math.abs(drop.x - sled) <= 38) {
-        score = Math.max(0, score + (drop.snow ? -2 : drop.gold ? 3 : 1));
+      drop.y += drop.speed * dt;
+      const reach = 38 + (drop.snow ? 0 : levels[0] * 12);
+      if (hearts && drop.y >= 343 && drop.y <= 375 && Math.abs(drop.x - sled) <= reach) {
+        collect(drop);
         return false;
       }
-      return drop.y < 440;
+      if (drop.y < 440) return true;
+      if (!drop.snow) combo = 0;
+      return false;
     });
-    paint();
-    if (elapsed < 30) {
-      frame = requestAnimationFrame(tick);
-    } else {
-      best = Math.max(best, score);
-      caption.textContent = 'С Новым годом! Рекорд — ' + best;
-      start.textContent = 'Ещё раз';
-      start.hidden = false;
-      try { localStorage.setItem('snow-mail-best', String(best)); } catch {}
+    effects = effects.filter(effect => effect.until > elapsed);
+    if (!hearts) {
+      save();
+      showPanel('over');
+      return;
     }
+    paint();
+    frame = requestAnimationFrame(tick);
+  }
+
+
+  function move(x) {
+    sled = Math.max(36, Math.min(324, x));
   }
 
   function steer(event) {
@@ -2835,20 +3016,34 @@ function openSnowMail() {
   canvas.onkeyup = event => keys.delete(event.key);
   canvas.onblur = () => keys.clear();
   start.onclick = () => {
-    score = elapsed = previous = nextDrop = 0;
-    drops = [];
-    sled = 180;
-    start.hidden = true;
-    caption.textContent = 'Подарок +1 · Золотой +3 · Снежок −2';
+    if (mode !== 'paused') {
+      score = elapsed = nextDrop = combo = immuneUntil = 0;
+      hearts = 3 + levels[1];
+      bossAt = 18;
+      wave = 1;
+      boss = null;
+      drops = [];
+      effects = [];
+      sled = 180;
+    }
+    previous = 0;
+    mode = 'playing';
+    panel.hidden = true;
+    shop.hidden = false;
     canvas.focus();
     frame = requestAnimationFrame(tick);
   };
+  shop.onclick = () => showPanel('paused');
+  function pauseHiddenGame() {
+    if (document.hidden && mode === 'playing') showPanel('paused');
+  }
+  document.addEventListener('visibilitychange', pauseHiddenGame);
   dialog.querySelector('.snow-bar button').onclick = () => dialog.close();
   dialog.onclose = () => {
+    document.removeEventListener('visibilitychange', pauseHiddenGame);
     cancelAnimationFrame(frame);
     dialog.remove();
   };
-  paint();
   dialog.showModal();
-  start.focus();
+  showPanel('ready');
 }
