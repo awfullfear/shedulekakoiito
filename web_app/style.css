@@ -1795,39 +1795,6 @@ html[data-emojis="off"] .status-fallback-icon {
   cursor: default;
 }
 
-.day-change-dot {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #e79528;
-  border: 1px solid var(--surface);
-}
-
-.schedule-change-list {
-  list-style: none;
-  padding: 7px 10px;
-  margin: 0 0 9px;
-  border-inline-start: 3px solid #d88a26;
-  border-radius: var(--radius-sm);
-  background: var(--joint-bg);
-  color: var(--joint-text);
-  font-size: 12px;
-  line-height: 1.45;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-
-.schedule-change-list li + li {
-  margin-top: 4px;
-}
-
-.lesson-card.lesson-changed {
-  border-inline-start: 3px solid #d88a26;
-}
-
 .week-days {
   display: grid;
   gap: 10px;
@@ -1898,9 +1865,6 @@ html[data-emojis="off"] .status-fallback-icon {
   margin-top: 3px;
 }
 
-.week-lesson-detail .schedule-change-list {
-  margin: 5px 0 0;
-}
 
 .week-empty,
 .week-gap {

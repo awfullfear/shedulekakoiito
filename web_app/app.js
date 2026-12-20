@@ -82,6 +82,7 @@ function normalizeLessonRecord(lesson) {
 
 function normalizeScheduleData(data) {
   if (!data || typeof data !== 'object' || !data.schedules) return data;
+  delete data.scheduleChanges;
   for (const grp of Object.keys(data.schedules)) {
     const days = data.schedules[grp]?.days;
     if (!days || typeof days !== 'object') continue;
@@ -1154,14 +1155,11 @@ function setupDaysCarousel(preferToday = false) {
     pill.className = `day-pill ${isWeekend ? 'weekend' : ''} ${isActive ? 'active' : ''}`;
     pill.dataset.date = dStr;
     if (dStr === holidayDate) pill.classList.add("holiday-date");
-    const hasChanges = Boolean(getDayChanges(dStr));
-    if (hasChanges) pill.title = formatDateToRu(dStr) + ' · есть изменения';
 
     pill.innerHTML = `
       <span class="day-name">${dStr === holidayDate ? "🎁 Янв" : dayNamesShort[dow]}</span>
       <span class="day-number">${d}</span>
       ${isToday ? '<span class="today-dot"></span>' : ''}
-      ${hasChanges ? '<span class="day-change-dot" aria-label="Есть изменения"></span>' : ''}
     `;
 
     pill.addEventListener('click', () => {
@@ -1233,105 +1231,6 @@ function lessonSubject(lesson) {
 
 function comparableText(value) {
   return String(value || '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
-}
-
-function comparableTime(value) {
-  const interval = parseLessonTimeInterval(value);
-  return interval ? interval.startTimeStr + '–' + interval.endTimeStr : comparableText(value);
-}
-
-function lessonChangeKey(lesson) {
-  return JSON.stringify([lessonSubject(lesson), lesson.time, lesson.room, lesson.teacher, lesson.lessonType]);
-}
-
-function compareGroupSchedules(before, after, today) {
-  const dates = Object.keys(after).filter(date => date >= today && Object.hasOwn(before, date));
-  const flatten = days => dates.flatMap(date => days[date].map(lesson => ({
-    date, lesson, subject: comparableText(lessonSubject(lesson)), time: comparableTime(lesson.time)
-  })));
-  const previous = flatten(before);
-  const next = flatten(after);
-  const changes = {};
-  const forDate = date => changes[date] ||= { lessons: {}, removed: [] };
-
-  function pair(oldEntry, newEntry) {
-    oldEntry.matched = newEntry.matched = true;
-    const { lesson: oldLesson } = oldEntry;
-    const { date, lesson } = newEntry;
-    const messages = [];
-    if (oldEntry.date !== date) {
-      messages.push('Перенесена с ' + formatDateToRu(oldEntry.date).toLowerCase() + ' · ' + oldLesson.time);
-      forDate(oldEntry.date).removed.push(lessonSubject(oldLesson) + ' · ' + oldLesson.time + ' — перенесена: ' + formatDateToRu(date).toLowerCase());
-    } else if (oldEntry.time !== newEntry.time) {
-      messages.push('Время изменилось: ' + (oldLesson.time || 'не указано') + ' → ' + (lesson.time || 'не указано'));
-    }
-    if (comparableText(oldLesson.room) !== comparableText(lesson.room)) {
-      messages.push('Аудитория изменилась: ' + (oldLesson.room || 'не указана') + ' → ' + (lesson.room || 'не указана'));
-    }
-    if (comparableText(oldLesson.teacher) !== comparableText(lesson.teacher)) {
-      messages.push('Преподаватель изменился: ' + (oldLesson.teacher || 'не указан') + ' → ' + (lesson.teacher || 'не указан'));
-    }
-    if (comparableText(oldLesson.lessonType) !== comparableText(lesson.lessonType)) {
-      messages.push('Тип занятия изменился: ' + (oldLesson.lessonType || 'не указан') + ' → ' + (lesson.lessonType || 'не указан'));
-    }
-    if (messages.length) forDate(date).lessons[lessonChangeKey(lesson)] = messages;
-  }
-
-  for (const entry of next) {
-    const match = previous.find(old => !old.matched && old.subject === entry.subject &&
-      old.date === entry.date && old.time === entry.time);
-    if (match) pair(match, entry);
-  }
-
-  // Only infer a move if the remaining candidates are unambiguous in both versions.
-  const sameDay = (a, b) => a.subject === b.subject && a.date === b.date;
-  const nearbyDay = (a, b) => a.subject === b.subject &&
-    a.date >= shiftDateStr(b.date, -7) && a.date <= shiftDateStr(b.date, 7);
-  for (const matches of [sameDay, nearbyDay]) {
-    for (const entry of next.filter(item => !item.matched)) {
-      const candidates = previous.filter(old => !old.matched && matches(old, entry));
-      if (candidates.length !== 1) continue;
-      const match = candidates[0];
-      if (next.filter(item => !item.matched && matches(match, item)).length === 1) pair(match, entry);
-    }
-  }
-
-  for (const entry of previous.filter(item => !item.matched)) {
-    forDate(entry.date).removed.push(lessonSubject(entry.lesson) + ' · ' + entry.lesson.time + ' — отменена');
-  }
-  for (const entry of next.filter(item => !item.matched)) {
-    forDate(entry.date).lessons[lessonChangeKey(entry.lesson)] = ['Добавлена пара'];
-  }
-  return changes;
-}
-
-function trackScheduleChanges(before, after, today = getTodayDateStr()) {
-  const changes = {};
-  for (const group of after.groups) {
-    const previousDays = before?.schedules?.[group]?.days;
-    if (!previousDays) continue;
-    const nextDays = after.schedules[group].days;
-    const updates = compareGroupSchedules(previousDays, nextDays, today);
-    if (Object.keys(updates).length) {
-      changes[group] = updates;
-      continue;
-    }
-    const retained = Object.entries(before.scheduleChanges?.[group] || {})
-      .filter(([date]) => date >= today && Object.hasOwn(nextDays, date));
-    if (retained.length) changes[group] = Object.fromEntries(retained);
-  }
-  return changes;
-}
-
-function getDayChanges(date) {
-  if (date < getTodayDateStr()) return null;
-  return scheduleData?.scheduleChanges?.[currentGroup]?.[date];
-}
-
-function renderChangeMessages(messages) {
-  if (!messages?.length) return '';
-  return '<ul class="schedule-change-list">' +
-    messages.map(message => '<li>' + escapeHtml(message) + '</li>').join('') + '</ul>';
 }
 
 function refreshExams() {
@@ -1448,25 +1347,22 @@ function renderWeek(groupDays, start, exams) {
   const today = getTodayDateStr();
   lessonsList.innerHTML = '<div class="week-days">' + days.map(date => {
     const lessons = dayWithExams(groupDays, date, exams);
-    const changes = getDayChanges(date);
     const entries = lessons.map((lesson, index) => {
       const previous = parseLessonTimeInterval(lessons[index - 1]?.time);
       const current = parseLessonTimeInterval(lesson.time);
       const gapMinutes = previous && current ? Math.floor((current.startSec - previous.endSec) / 60) : 0;
       const gap = gapMinutes >= 30 ? '<li class="week-gap">Окно · ' + gapMinutes + ' мин</li>' : '';
-      const messages = changes?.lessons[lessonChangeKey(lesson)];
       return gap + '<li class="week-lesson">' +
         '<span class="week-time">' + escapeHtml(lesson.time) + '</span>' +
         '<div class="week-lesson-detail"><strong>' + escapeHtml(lessonSubject(lesson)) + '</strong>' +
         (lesson.isExam ? '<span class="exam-type">' + escapeHtml(lesson.lessonType) + '</span>' : '') +
         (lesson.room ? '<span class="week-room">' + escapeHtml(lesson.room) + '</span>' : '') +
-        renderChangeMessages(messages) + '</div></li>';
+        '</div></li>';
     }).join('');
     return '<section class="week-day' + (date === today ? ' week-day-today' : '') + '">' +
       '<button class="week-day-link" type="button" data-open-date="' + date + '">' +
       escapeHtml(formatDateToRu(date)) + (date === today ? '<span>Сегодня</span>' : '') + '</button>' +
       (date === holidayDate ? holidayCard() : "") +
-      renderChangeMessages(changes?.removed) +
       (date === holidayDate && !entries ? '' : entries ? '<ul class="week-lessons">' + entries + '</ul>' :
         '<p class="week-empty">' + (Object.hasOwn(groupDays, date) ? 'Пар нет' : 'Нет данных') + '</p>') +
       '</section>';
@@ -1536,8 +1432,6 @@ function renderLessons() {
     return;
   }
   const lessons = dayWithExams(groupDays, selectedDateStr, exams);
-  const changes = getDayChanges(selectedDateStr);
-  const removed = renderChangeMessages(changes?.removed);
   if (selectedDateStr === holidayDate && !lessons.length) return;
 
   if (lessons.length === 0) {
@@ -1548,7 +1442,7 @@ function renderLessons() {
 
     const nextLessonsInfo = findNextDayWithLessons(selectedDateStr);
 
-    lessonsList.innerHTML = removed + `
+    lessonsList.innerHTML = `
       <div class="empty-card">
         <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           ${isWeekend ?
@@ -1564,13 +1458,10 @@ function renderLessons() {
     return;
   }
 
-  lessonsList.insertAdjacentHTML("beforeend", removed);
   // Render Lesson Cards
   lessons.forEach((lesson) => {
     const card = document.createElement('div');
     card.className = 'lesson-card';
-    const messages = changes?.lessons[lessonChangeKey(lesson)];
-    if (messages?.length) card.classList.add('lesson-changed');
     if (lesson.isExam) card.classList.add('lesson-exam');
 
     const interval = parseLessonTimeInterval(lesson.time);
@@ -1595,7 +1486,6 @@ function renderLessons() {
     const jointText = hasJoint ? lesson.jointGroups.join(', ') : '';
 
     card.innerHTML = `
-      ${renderChangeMessages(messages)}
       <div class="lesson-top-row">
         <div class="pair-time-group">
           <span class="pair-badge">${escapeHtml(lesson.pairNumber || 'Пара')}</span>
@@ -2315,7 +2205,6 @@ async function checkYandexDiskUpdates(isManual = false) {
 
     if (nextSchedule && nextSchedule.groups && nextSchedule.groups.length > 0) {
       const updated = pruneScheduleData(normalizeScheduleData(nextSchedule));
-      updated.scheduleChanges = trackScheduleChanges(scheduleData, updated);
       scheduleData = updated;
       saveScheduleDataSafe(scheduleData);
       if (currentGroup && !scheduleData.groups.includes(currentGroup)) {
