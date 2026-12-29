@@ -324,11 +324,22 @@ function saveScheduleDataSafe(data) {
 
 const THEMES = [
   {
+    id: 'glass',
+    name: 'Liquid Glass',
+    emoji: '🫧',
+    color: '#06070c',
+    desc: 'Тёмное стекло и мягкие переливы',
+    glass: ['#54308f', '#0f6382', '#aac8ff', 0],
+    floatingEmojis: ['🫧', '💎', '💧'],
+    burstColors: ['#4baeff', '#8c7eff', '#d6ffff']
+  },
+  {
     id: 'blue',
     name: 'Океан',
     emoji: '🌊',
     color: '#2563eb',
-    desc: 'Глубокий океан и морской бриз',
+    desc: 'Сапфировые волны и морская пена',
+    glass: ['#193fa0', '#00798e', '#86d7ff', 0.45],
     floatingEmojis: ['🌊', '🫧', '🐚', '🐬', '🐳', '💧'],
     burstColors: ['#3b82f6', '#38bdf8', '#93c5fd', '#2563eb'],
     sparkEmoji: '🫧'
@@ -338,7 +349,8 @@ const THEMES = [
     name: 'Изумруд',
     emoji: '🌿',
     color: '#059669',
-    desc: 'Свежая лесная листва и природа',
+    desc: 'Северное сияние над хвойным лесом',
+    glass: ['#006654', '#538856', '#84e4bd', 1.25],
     floatingEmojis: ['🌿', '🍃', '🍀', '🌱', '🪴', '🪷'],
     burstColors: ['#10b981', '#34d399', '#6ee7b7', '#059669'],
     sparkEmoji: '🍃'
@@ -348,7 +360,8 @@ const THEMES = [
     name: 'Аметист',
     emoji: '🔮',
     color: '#7c3aed',
-    desc: 'Ночной космос, звёзды и кристаллы',
+    desc: 'Фиолетовая дымка и блики орхидеи',
+    glass: ['#4830ac', '#923680', '#d1adff', -0.65],
     floatingEmojis: ['🔮', '✨', '🪐', '🌙', '⭐', '💎'],
     burstColors: ['#8b5cf6', '#c084fc', '#a78bfa', '#7c3aed'],
     sparkEmoji: '✨'
@@ -358,7 +371,8 @@ const THEMES = [
     name: 'Сакура',
     emoji: '🌸',
     color: '#e11d48',
-    desc: 'Весенние лепестки и бабочки',
+    desc: 'Розовое стекло в лучах заката',
+    glass: ['#963965', '#9e6357', '#ffb3cf', -0.25],
     floatingEmojis: ['🌸', '🌺', '🌷', '🦋', '💮', '🎀'],
     burstColors: ['#f43f5e', '#fb7185', '#fda4af', '#e11d48'],
     sparkEmoji: '🌸'
@@ -368,7 +382,8 @@ const THEMES = [
     name: 'Осень',
     emoji: '🍁',
     color: '#d97706',
-    desc: 'Тёплый янтарь, листопад и уют',
+    desc: 'Медные волны и тёплый янтарь',
+    glass: ['#922f21', '#ac7925', '#ffd08d', 0.8],
     floatingEmojis: ['🍁', '🍂', '☕', '🧣', '🌰', '✨'],
     burstColors: ['#f59e0b', '#fbbf24', '#ea580c', '#d97706'],
     sparkEmoji: '🍂'
@@ -378,24 +393,16 @@ const THEMES = [
     name: 'Арктика',
     emoji: '❄️',
     color: '#0284c7',
-    desc: 'Снежинки, лёд и зимняя свежесть',
+    desc: 'Серебристый лёд и полярное небо',
+    glass: ['#395676', '#6c939b', '#c4e7fc', -1.1],
     floatingEmojis: ['❄️', '🧊', '⛄', '🌬️', '💎', '✨'],
     burstColors: ['#0ea5e9', '#38bdf8', '#bae6fd', '#0284c7'],
     sparkEmoji: '❄️'
-  },
-  {
-    id: 'planner',
-    name: 'Liquid Glass',
-    emoji: '🫧',
-    color: '#06070c',
-    desc: 'Тестовая тема · Тёмное стекло и мягкие переливы',
-    floatingEmojis: ['🫧', '💎', '💧'],
-    burstColors: ['#4baeff', '#8c7eff', '#d6ffff']
   }
 ];
 
 function getValidThemeId(themeId) {
-  return THEMES.some(t => t.id === themeId) ? themeId : 'blue';
+  return THEMES.some(t => t.id === themeId) ? themeId : 'glass';
 }
 
 const storedGroupRaw = (localStorage.getItem('mabiu_group') || '').trim();
@@ -786,7 +793,7 @@ function clearFloatingEmojis() {
 
 function renderFloatingEmojisForTheme(theme) {
   clearFloatingEmojis();
-  if (theme.id === 'planner' || !themeDecorations || !emojisEnabled) return;
+  if (theme.id === 'glass' || !themeDecorations || !emojisEnabled) return;
   appliedDecorationTheme = theme.id;
   const gen = emojiGeneration;
   const targetCount = (window.innerWidth || 390) >= 600 ? 5 : 4;
@@ -839,7 +846,7 @@ function renderThemeGrid() {
     btn.title = theme.name;
 
     btn.innerHTML = `
-      <span class="theme-swatch" style="background: ${theme.color}22; border: 1.5px solid ${theme.color}66;">
+      <span class="theme-swatch" style="background: linear-gradient(140deg, ${theme.glass[0]}, ${theme.glass[1]}); border: 1px solid #ffffff44;">
         ${theme.emoji}
       </span>
       <span class="theme-name">${theme.name}</span>
@@ -853,15 +860,14 @@ function renderThemeGrid() {
   });
 }
 
-// The stored planner ID keeps existing selections working.
-let stopGlass = null;
-function setGlass(active) {
-  if (!active) {
-    stopGlass?.();
-    stopGlass = null;
-    return;
-  }
-  if (stopGlass) return;
+let updateGlass;
+function setGlass(palette) {
+  const [left, right, accent] = palette;
+  const root = document.documentElement.style;
+  root.setProperty('--wave-a', left);
+  root.setProperty('--wave-b', right);
+  root.setProperty('--accent', accent);
+  if (updateGlass) return updateGlass(palette);
   const canvas = document.createElement('canvas');
   canvas.id = 'liquid-sky';
   canvas.setAttribute('aria-hidden', 'true');
@@ -885,9 +891,11 @@ function setGlass(active) {
   attach(gl.FRAGMENT_SHADER, `
     precision mediump float;
     varying vec2 uv;
-    uniform float t, aspect;
+    uniform float t, aspect, tilt;
+    uniform vec3 tintA, tintB;
     void main() {
       vec2 p = (uv - .5) * vec2(aspect, 1.);
+      p = mat2(cos(tilt),sin(tilt),-sin(tilt),cos(tilt))*p;
       float x = p.x + .09*sin(t + p.y*4.);
       float y = p.y + .14*sin(4.3*x - t*.72) + .085*cos(6.*x + t);
       vec3 sky = vec3(.009,.011,.021);
@@ -896,7 +904,7 @@ function setGlass(active) {
         float d = y + .34 - .34*k + .135*sin(3.2*x + k*1.6 + t*.55)
                   + .07*cos(5.*p.y + x*3. + k + t);
         float phase = .5+.5*sin(x*5.+k*2.+t*.9);
-        vec3 hue = mix(vec3(.33,.19,.56),vec3(.06,.39,.51),phase);
+        vec3 hue = mix(tintA,tintB,phase);
         float glow = .42+.25*cos(x*5.-t+k*2.);
         float fold = exp(-abs(d)*15.)*smoothstep(-.032,.012,d);
         sky += hue*glow*(fold + .46*exp(-abs(d)*105.) + .13*exp(-abs(d)*6.));
@@ -938,7 +946,8 @@ function setGlass(active) {
     last = 0;
     draw(performance.now());
   }
-  stopGlass = () => {
+  function dispose() {
+    updateGlass = null;
     cancelAnimationFrame(frame);
     window.removeEventListener('resize', resize);
     document.removeEventListener('visibilitychange', resize);
@@ -951,8 +960,15 @@ function setGlass(active) {
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', resize);
   reduced.addEventListener('change', resize);
-  canvas.addEventListener('webglcontextlost', () => canvas.remove(), {once:true});
-  resize();
+  canvas.addEventListener('webglcontextlost', dispose, {once:true});
+  const rgb = hex => hex.slice(1).match(/../g).map(c => parseInt(c,16)/255);
+  updateGlass = ([a, b, , tilt]) => {
+    gl.uniform3fv(gl.getUniformLocation(program, 'tintA'), rgb(a));
+    gl.uniform3fv(gl.getUniformLocation(program, 'tintB'), rgb(b));
+    gl.uniform1f(gl.getUniformLocation(program, 'tilt'), tilt);
+    resize();
+  };
+  updateGlass(palette);
 }
 
 function applyTheme(themeId, notify = false) {
@@ -962,9 +978,9 @@ function applyTheme(themeId, notify = false) {
   localStorage.setItem('mabiu_theme', safeId);
   document.documentElement.setAttribute('data-theme', safeId);
 
-  setGlass(safeId === 'planner');
+  setGlass(theme.glass);
   if (themeColorMeta) {
-    themeColorMeta.setAttribute('content', theme.color);
+    themeColorMeta.setAttribute('content', '#06070c');
   }
 
   // Update theme buttons in settings
@@ -1025,7 +1041,7 @@ function renderThemeSelectList() {
 
     item.innerHTML = `
       <div class="theme-choice-left">
-        <span class="theme-choice-swatch" style="background: ${theme.color}22; border: 1px solid ${theme.color}44;">
+        <span class="theme-choice-swatch" style="background: linear-gradient(140deg, ${theme.glass[0]}, ${theme.glass[1]}); border: 1px solid #ffffff44;">
           ${theme.emoji}
         </span>
         <div class="theme-choice-info">
