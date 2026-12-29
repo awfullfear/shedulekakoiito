@@ -385,12 +385,12 @@ const THEMES = [
   },
   {
     id: 'planner',
-    name: 'Тестовая тема',
-    emoji: '📓',
-    color: '#253d33',
-    desc: 'Бумажный ежедневник с отдельной панелью дат на широком экране',
-    floatingEmojis: ['📓', '✏️', '🍃'],
-    burstColors: ['#253d33', '#a13d2a', '#d2ad71']
+    name: 'Liquid Glass',
+    emoji: '🫧',
+    color: '#5389fa',
+    desc: 'Тестовая тема · Переливы света и матовое стекло',
+    floatingEmojis: ['🫧', '💎', '💧'],
+    burstColors: ['#4baeff', '#8c7eff', '#d6ffff']
   }
 ];
 
@@ -786,7 +786,7 @@ function clearFloatingEmojis() {
 
 function renderFloatingEmojisForTheme(theme) {
   clearFloatingEmojis();
-  if (!themeDecorations || !emojisEnabled) return;
+  if (theme.id === 'planner' || !themeDecorations || !emojisEnabled) return;
   appliedDecorationTheme = theme.id;
   const gen = emojiGeneration;
   const targetCount = (window.innerWidth || 390) >= 600 ? 5 : 4;
@@ -853,6 +853,111 @@ function renderThemeGrid() {
   });
 }
 
+// The stored planner ID keeps existing selections working.
+let stopGlass = null;
+function setGlass(active) {
+  if (!active) {
+    stopGlass?.();
+    stopGlass = null;
+    return;
+  }
+  if (stopGlass) return;
+  const canvas = document.createElement('canvas');
+  canvas.id = 'liquid-sky';
+  canvas.setAttribute('aria-hidden', 'true');
+  const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' });
+  if (!gl) return; // CSS backdrop stays visible.
+  const program = gl.createProgram();
+  function attach(type, code) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, code);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  attach(gl.VERTEX_SHADER, `
+    attribute vec2 pos;
+    varying vec2 uv;
+    void main() {
+      uv = pos * .5 + .5;
+      gl_Position = vec4(pos, 0., 1.);
+    }`);
+  attach(gl.FRAGMENT_SHADER, `
+    precision mediump float;
+    varying vec2 uv;
+    uniform float t, aspect;
+    void main() {
+      vec2 p = (uv - .5) * vec2(aspect, 1.);
+      float x = p.x + .09*sin(t + p.y*4.);
+      float y = p.y + .14*sin(4.3*x - t*.72) + .085*cos(6.*x + t);
+      vec3 sky = mix(vec3(.26,.64,1.),vec3(.78,.89,1.),uv.y);
+      sky = mix(sky,vec3(.94,.68,.99),smoothstep(-.2,.55,x+y*.45));
+      for(int i=0;i<4;i++){
+        float k = float(i);
+        float d = y + .42 - .26*k + .13*sin(3.2*x + k*1.6 + t*.55)
+                  + .07*cos(5.*p.y + x*3. + k + t);
+        float a = .5+.5*sin(x*5.+k*2.+t*.9);
+        vec3 hue = mix(vec3(.20,.42,.99),vec3(.27,.98,.98),a);
+        hue = mix(hue,vec3(.99,.74,.98),.5+.5*cos(k*2.+x*4.-t));
+        sky = mix(sky,hue,.76*exp(-abs(d)*7.)*smoothstep(-.012,.025,d));
+        sky += vec3(.21,.23,.26)*exp(-abs(d)*95.);
+        sky += vec3(.09,.08,.04)*exp(-abs(d+.013)*140.);
+        sky -= vec3(.12,.10,.01)*exp(-abs(d-.048)*20.);
+      }
+      gl_FragColor = vec4(mix(sky,vec3(.89,.94,1.),.14),1.);
+    }`);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    gl.deleteProgram(program);
+    return;
+  }
+  document.body.prepend(canvas);
+  gl.useProgram(program);
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  const pos = gl.getAttribLocation(program, 'pos');
+  gl.enableVertexAttribArray(pos);
+  gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+  const time = gl.getUniformLocation(program, 't');
+  const aspect = gl.getUniformLocation(program, 'aspect');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let frame, last = 0;
+  function draw(now) {
+    if (!last || now - last >= 40) {
+      gl.uniform1f(time, reduced.matches ? 0 : now * .00023);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      last = now;
+    }
+    if (!reduced.matches && !document.hidden) frame = requestAnimationFrame(draw);
+  }
+  function resize() {
+    cancelAnimationFrame(frame);
+    const scale = Math.min(1, 850 / Math.max(innerWidth, innerHeight));
+    canvas.width = Math.round(innerWidth * scale);
+    canvas.height = Math.round(innerHeight * scale);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform1f(aspect, innerWidth / innerHeight);
+    last = 0;
+    draw(performance.now());
+  }
+  stopGlass = () => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener('resize', resize);
+    document.removeEventListener('visibilitychange', resize);
+    reduced.removeEventListener('change', resize);
+    canvas.remove();
+    gl.deleteBuffer(buffer);
+    gl.deleteProgram(program);
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  };
+  window.addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', resize);
+  reduced.addEventListener('change', resize);
+  canvas.addEventListener('webglcontextlost', () => canvas.remove(), {once:true});
+  resize();
+}
+
 function applyTheme(themeId, notify = false) {
   const safeId = getValidThemeId(themeId);
   const theme = getThemeById(safeId);
@@ -860,6 +965,7 @@ function applyTheme(themeId, notify = false) {
   localStorage.setItem('mabiu_theme', safeId);
   document.documentElement.setAttribute('data-theme', safeId);
 
+  setGlass(safeId === 'planner');
   if (themeColorMeta) {
     themeColorMeta.setAttribute('content', theme.color);
   }
