@@ -387,8 +387,8 @@ const THEMES = [
     id: 'planner',
     name: 'Liquid Glass',
     emoji: '🫧',
-    color: '#5389fa',
-    desc: 'Тестовая тема · Переливы света и матовое стекло',
+    color: '#06070c',
+    desc: 'Тестовая тема · Тёмное стекло и мягкие переливы',
     floatingEmojis: ['🫧', '💎', '💧'],
     burstColors: ['#4baeff', '#8c7eff', '#d6ffff']
   }
@@ -890,21 +890,18 @@ function setGlass(active) {
       vec2 p = (uv - .5) * vec2(aspect, 1.);
       float x = p.x + .09*sin(t + p.y*4.);
       float y = p.y + .14*sin(4.3*x - t*.72) + .085*cos(6.*x + t);
-      vec3 sky = mix(vec3(.26,.64,1.),vec3(.78,.89,1.),uv.y);
-      sky = mix(sky,vec3(.94,.68,.99),smoothstep(-.2,.55,x+y*.45));
-      for(int i=0;i<4;i++){
+      vec3 sky = vec3(.009,.011,.021);
+      for(int i=0;i<3;i++){
         float k = float(i);
-        float d = y + .42 - .26*k + .13*sin(3.2*x + k*1.6 + t*.55)
+        float d = y + .34 - .34*k + .135*sin(3.2*x + k*1.6 + t*.55)
                   + .07*cos(5.*p.y + x*3. + k + t);
-        float a = .5+.5*sin(x*5.+k*2.+t*.9);
-        vec3 hue = mix(vec3(.20,.42,.99),vec3(.27,.98,.98),a);
-        hue = mix(hue,vec3(.99,.74,.98),.5+.5*cos(k*2.+x*4.-t));
-        sky = mix(sky,hue,.76*exp(-abs(d)*7.)*smoothstep(-.012,.025,d));
-        sky += vec3(.21,.23,.26)*exp(-abs(d)*95.);
-        sky += vec3(.09,.08,.04)*exp(-abs(d+.013)*140.);
-        sky -= vec3(.12,.10,.01)*exp(-abs(d-.048)*20.);
+        float phase = .5+.5*sin(x*5.+k*2.+t*.9);
+        vec3 hue = mix(vec3(.33,.19,.56),vec3(.06,.39,.51),phase);
+        float glow = .42+.25*cos(x*5.-t+k*2.);
+        float fold = exp(-abs(d)*15.)*smoothstep(-.032,.012,d);
+        sky += hue*glow*(fold + .46*exp(-abs(d)*105.) + .13*exp(-abs(d)*6.));
       }
-      gl_FragColor = vec4(mix(sky,vec3(.89,.94,1.),.14),1.);
+      gl_FragColor = vec4(sky,1.);
     }`);
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
@@ -925,7 +922,7 @@ function setGlass(active) {
   let frame, last = 0;
   function draw(now) {
     if (!last || now - last >= 40) {
-      gl.uniform1f(time, reduced.matches ? 0 : now * .00023);
+      gl.uniform1f(time, reduced.matches ? 0 : now * .000135);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       last = now;
     }
