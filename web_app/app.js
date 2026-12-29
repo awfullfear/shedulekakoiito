@@ -450,6 +450,7 @@ const daysCarousel = document.getElementById('daysCarousel');
 
 const dayViewBtn = document.getElementById('dayViewBtn');
 const examViewBtn = document.getElementById('examViewBtn');
+const examGroupSelect = document.getElementById('examGroupSelect');
 const examGroupFilter = document.getElementById('examGroupFilter');
 const daysSection = document.querySelector('.days-section');
 const weekViewBtn = document.getElementById('weekViewBtn');
@@ -1383,7 +1384,14 @@ function renderExams() {
       (examStatus === 'error' ? 'Не удалось загрузить экзамены' : 'Загружаем экзамены…') + '</div></div>';
     return;
   }
-  const group = currentGroup;
+  if (examGroupSelect.dataset.signature !== examData.sourceSignature) {
+    const groups = Object.keys(examData.groups).sort((a,b) => a.localeCompare(b, 'ru'));
+    const selected = examGroupSelect.value || currentGroup;
+    examGroupSelect.replaceChildren(...groups.map(g => new Option(g, g)));
+    examGroupSelect.value = groups.includes(selected) ? selected : currentGroup;
+    examGroupSelect.dataset.signature = examData.sourceSignature;
+  }
+  const group = examGroupSelect.value;
   const exams = examsForGroup(group);
   if (!exams.length) {
     lessonsList.innerHTML = '<div class="empty-card"><div class="empty-title">' +
@@ -2494,6 +2502,7 @@ function setupSwipeGestures() {
 // --- Event Listeners Setup ---
 
 function setupEventListeners() {
+  examGroupSelect.addEventListener('change', renderExams);
   // Group modal
   groupSelectorBtn.addEventListener('click', openGroupModal);
   closeGroupModalBtn.addEventListener('click', closeGroupModal);
