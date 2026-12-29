@@ -660,7 +660,28 @@ function pickFloatingSlot(avoidSlotIndex = -1, avoidPos = null) {
     };
   }
 
-  return candidates[Math.floor(Math.random() * candidates.length)];
+  // Keep the tap area clear of controls, including the horizontally scrolling dates.
+  const controls = [...document.querySelectorAll('header, .days-section, .schedule-view-bar, #examGroupFilter, .week-day-link, .festive button, .festive label')]
+    .map(el => el.getBoundingClientRect()).filter(rect => rect.width && rect.height);
+  const isClear = slot => {
+    const x = innerWidth * slot.x / 100;
+    const y = innerHeight * slot.y / 100;
+    return !controls.some(r => x >= r.left - 28 && x <= r.right + 28 && y >= r.top - 28 && y <= r.bottom + 28);
+  };
+  const free = candidates.filter(isClear);
+  if (!free.length) {
+    // Short screens can leave only occupied zones outside the calendar.
+    for (const x of [9, 91]) {
+      for (let y = 90; y >= 12; y -= 5) {
+        const slot = { x, y, slotIndex: candidates[0].slotIndex };
+        const spaced = activeFloatingEmojis.every(item =>
+          Math.hypot((x - item.x) * innerWidth / 100, (y - item.y) * innerHeight / 100) > 60);
+        if (spaced && isClear(slot)) free.push(slot);
+      }
+    }
+  }
+  const pool = free.length ? free : candidates;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function pickThemeEmojiGlyph(theme, avoidEmoji = null) {
@@ -802,16 +823,10 @@ function spawnSingleFloatingEmoji(theme, gen, opts = {}) {
   el.addEventListener('animationend', cleanSpawningClass, { once: true });
   setTimeout(cleanSpawningClass, 480);
 
-  el.addEventListener('click', (e) => {
+  el.addEventListener('click', e => {
     e.stopPropagation();
     popFloatingEmoji(item, theme, gen);
   });
-
-  el.addEventListener('touchstart', (e) => {
-    e.stopPropagation();
-    e.preventDefault();
-    popFloatingEmoji(item, theme, gen);
-  }, { passive: false });
 
   activeFloatingEmojis.push(item);
   themeDecorations.appendChild(el);
@@ -840,7 +855,7 @@ function renderFloatingEmojisForTheme(theme) {
       emojiSpawnTimers.delete(tId);
       if (gen !== emojiGeneration || !emojisEnabled) return;
       spawnSingleFloatingEmoji(theme, gen);
-    }, i * 90);
+    }, 250 + i * 90);
     emojiSpawnTimers.add(tId);
   }
 }
@@ -2552,6 +2567,24 @@ function setupSwipeGestures() {
 // --- Event Listeners Setup ---
 
 function setupEventListeners() {
+  // Loading the schedule or changing tabs can move controls over existing bubbles.
+  function relocateCoveredEmojis() {
+    if (document.querySelector('.modal-overlay.open')) return;
+    for (const item of activeFloatingEmojis) {
+      const r = item.el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!hit || item.el.contains(hit)) continue;
+      const slot = pickFloatingSlot(item.slotIndex);
+      Object.assign(item, slot);
+      item.el.style.left = slot.x + '%';
+      item.el.style.top = slot.y + '%';
+    }
+  }
+  const layoutObserver = new ResizeObserver(relocateCoveredEmojis);
+  layoutObserver.observe(document.querySelector('.app-container'));
+  layoutObserver.observe(scheduleContainer);
+  window.addEventListener('scroll', relocateCoveredEmojis, { passive: true });
+
   examGroupSelect.addEventListener('change', renderExams);
   // Group modal
   groupSelectorBtn.addEventListener('click', openGroupModal);

@@ -1327,8 +1327,8 @@ html[data-emojis="off"] .status-fallback-icon {
 .floating-emoji {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 56px;
-  height: 56px;
+  width: 46px;
+  height: 46px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1736,8 +1736,12 @@ html[data-theme]:not([data-theme="glass"]) :is(.day-pill.active,.schedule-view-s
   border-color:color-mix(in srgb,var(--accent) 38%,transparent);
 }
 html[data-theme] :is(.theme-choice-item.active,.theme-btn.active) {background:var(--primary-light);border-color:var(--primary)}
-html[data-theme] .theme-decorations {z-index:1;opacity:.65}
+.theme-decorations {opacity:.72}
+.days-section, .schedule-view-bar, .exam-group-filter {position:relative;z-index:36}
 
 .emoji-art {display:inline-block;width:1.18em;height:1.18em;vertical-align:-.23em;object-fit:contain;pointer-events:none}
 .floating-emoji-glyph .emoji-art {display:block}
 .day-name .emoji-art {margin-right:2px}
+
+.schedule-view-bar {pointer-events:none}
+.schedule-view-bar button {pointer-events:auto}
