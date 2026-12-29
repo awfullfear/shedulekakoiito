@@ -325,7 +325,7 @@ function saveScheduleDataSafe(data) {
 const THEMES = [
   {
     id: 'glass',
-    name: 'Liquid Glass',
+    name: 'Океан',
     emoji: '🫧',
     color: '#06070c',
     desc: 'Тёмное стекло и мягкие переливы',
