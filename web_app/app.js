@@ -322,15 +322,63 @@ function saveScheduleDataSafe(data) {
   }
 }
 
+// Microsoft Fluent Emoji 3D, distributed under data/emoji/LICENSE
+const emojiAssets = {
+  "🌊": "water_wave",
+  "🫧": "bubbles",
+  "🐚": "spiral_shell",
+  "🐬": "dolphin",
+  "🐳": "spouting_whale",
+  "💧": "droplet",
+  "🌿": "herb",
+  "🍃": "leaf_fluttering_in_wind",
+  "🍀": "four_leaf_clover",
+  "🌱": "seedling",
+  "🪴": "potted_plant",
+  "🪷": "lotus",
+  "🔮": "crystal_ball",
+  "✨": "sparkles",
+  "🪐": "ringed_planet",
+  "🌙": "crescent_moon",
+  "⭐": "star",
+  "💎": "gem_stone",
+  "🌸": "cherry_blossom",
+  "🌺": "hibiscus",
+  "🌷": "tulip",
+  "🦋": "butterfly",
+  "💮": "white_flower",
+  "🎀": "ribbon",
+  "🍁": "maple_leaf",
+  "🍂": "fallen_leaf",
+  "☕": "hot_beverage",
+  "🧣": "scarf",
+  "🌰": "chestnut",
+  "❄": "snowflake",
+  "🧊": "ice",
+  "⛄": "snowman_without_snow",
+  "🌬": "wind_face",
+  "🍊": "tangerine",
+  "🎄": "christmas_tree",
+  "🥠": "fortune_cookie",
+  "🎉": "party_popper",
+  "🌴": "palm_tree"
+};
+function emojiImage(symbol) {
+  const name = emojiAssets[symbol.replace(/\uFE0F/g, '')];
+  if (!name) return escapeHtml(symbol);
+  return '<img class="emoji-art" src="./data/emoji/' + name + '_3d.png" alt="' + escapeHtml(symbol) + '" draggable="false">';
+}
+
 const THEMES = [
   {
     id: 'glass',
     name: 'Океан',
-    emoji: '🫧',
+    emoji: '🌊',
     color: '#06070c',
     desc: 'Тёмное стекло и мягкие переливы',
     glass: ['#54308f', '#0f6382', '#aac8ff', 0],
-    floatingEmojis: ['🫧', '💎', '💧'],
+    floatingEmojis: ['🌊', '🫧', '🐚', '🐬', '🐳', '💧'],
+    sparkEmoji: '🫧',
     burstColors: ['#4baeff', '#8c7eff', '#d6ffff']
   },
   {
@@ -659,7 +707,7 @@ function spawnPopParticles(cx, cy, theme) {
     p.style.setProperty('--trot', `${Math.round((Math.random() - 0.5) * 180)}deg`);
 
     if (isSpark) {
-      p.textContent = theme.sparkEmoji || '✨';
+      p.innerHTML = emojiImage(theme.sparkEmoji || '✨');
     } else {
       const size = 6 + Math.random() * 5;
       p.style.width = `${size.toFixed(1)}px`;
@@ -722,7 +770,7 @@ function spawnSingleFloatingEmoji(theme, gen, opts = {}) {
 
   const glyph = document.createElement('span');
   glyph.className = 'floating-emoji-glyph';
-  glyph.textContent = emojiChar;
+  glyph.innerHTML = emojiImage(emojiChar);
 
   const fontSize = Math.round(23 + Math.random() * 7);
   const floatDur = (4.2 + Math.random() * 2.4).toFixed(2);
@@ -782,7 +830,7 @@ function clearFloatingEmojis() {
 
 function renderFloatingEmojisForTheme(theme) {
   clearFloatingEmojis();
-  if (theme.id === 'glass' || !themeDecorations || !emojisEnabled) return;
+  if (!themeDecorations || !emojisEnabled) return;
   appliedDecorationTheme = theme.id;
   const gen = emojiGeneration;
   const targetCount = (window.innerWidth || 390) >= 600 ? 5 : 4;
@@ -836,7 +884,7 @@ function renderThemeGrid() {
 
     btn.innerHTML = `
       <span class="theme-swatch" style="background: linear-gradient(140deg, ${theme.glass[0]}, ${theme.glass[1]}); border: 1px solid #ffffff44;">
-        ${theme.emoji}
+        ${emojiImage(theme.emoji)}
       </span>
       <span class="theme-name">${theme.name}</span>
     `;
@@ -988,12 +1036,12 @@ function applyTheme(themeId, notify = false) {
 
   // Header theme badge emoji
   if (headerThemeEmoji) {
-    headerThemeEmoji.textContent = theme.emoji;
+    headerThemeEmoji.innerHTML = emojiImage(theme.emoji);
   }
 
   // Status banner icon emoji matching theme
   if (statusThemeEmoji) {
-    statusThemeEmoji.textContent = theme.emoji;
+    statusThemeEmoji.innerHTML = emojiImage(theme.emoji);
   }
 
   if (emojisEnabled) {
@@ -1005,7 +1053,7 @@ function applyTheme(themeId, notify = false) {
   }
 
   if (notify) {
-    showToast(emojisEnabled ? `Тема: ${theme.emoji} ${theme.name}` : `Тема: ${theme.name}`);
+    showToast(`Тема: ${theme.name}`);
   }
 }
 
@@ -1031,7 +1079,7 @@ function renderThemeSelectList() {
     item.innerHTML = `
       <div class="theme-choice-left">
         <span class="theme-choice-swatch" style="background: linear-gradient(140deg, ${theme.glass[0]}, ${theme.glass[1]}); border: 1px solid #ffffff44;">
-          ${theme.emoji}
+          ${emojiImage(theme.emoji)}
         </span>
         <div class="theme-choice-info">
           <div class="theme-choice-title">${theme.name}</div>
@@ -1243,7 +1291,7 @@ function setupDaysCarousel(preferToday = false) {
     if (holidayIcons[dStr]) pill.classList.add("holiday-date");
 
     pill.innerHTML = `
-      <span class="day-name">${(holidayIcons[dStr] || '') + dayNamesShort[dow]}</span>
+      <span class="day-name">${(holidayIcons[dStr] ? emojiImage(holidayIcons[dStr]) : '') + dayNamesShort[dow]}</span>
       <span class="day-number">${d}</span>
       ${isToday ? '<span class="today-dot"></span>' : ''}
     `;
@@ -1520,7 +1568,7 @@ function renderLessons() {
             '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line>'
           }
         </svg>
-        <div class="empty-title">${isWeekend ? (emojisEnabled ? 'Выходной день 🌴' : 'Выходной день') : (emojisEnabled ? 'Пар нет 🎉' : 'Пар нет')}</div>
+        <div class="empty-title">${isWeekend ? (emojisEnabled ? 'Выходной день ' + emojiImage('🌴') : 'Выходной день') : (emojisEnabled ? 'Пар нет ' + emojiImage('🎉') : 'Пар нет')}</div>
         <div class="empty-desc">${isWeekend ? 'В этот день занятий нет, можно отдохнуть!' : 'На этот день занятий не запланировано.'}</div>
         ${nextLessonsInfo ? `<div class="next-lessons-pill">${nextLessonsInfo}</div>` : ''}
       </div>
@@ -1763,7 +1811,9 @@ function updateTickerOnce() {
     statusBadge.textContent = 'Выходной';
     statusBadge.style.color = 'var(--text-muted)';
     statusBadge.style.backgroundColor = 'var(--surface-variant)';
-    statusTitle.textContent = emojisEnabled ? 'Сегодня занятий нет 🎉' : 'Сегодня занятий нет';
+    if (statusTitle.textContent.trim() !== 'Сегодня занятий нет' || !!statusTitle.querySelector('img') !== emojisEnabled) {
+      statusTitle.innerHTML = 'Сегодня занятий нет' + (emojisEnabled ? ' ' + emojiImage('🎉') : '');
+    }
     statusSubtitle.textContent = nextInfo || 'Расписание на следующие дни пока не загружено';
     return;
   }
@@ -2662,5 +2712,5 @@ function holidayCard(date) {
     content = '<h3>С Новым 2027 годом!</h3><p>' + (fortunes.includes(phrase) ? phrase + '</p>' :
       'Внутри печенья — твоё предсказание на год.</p><button type="button" data-cookie>Разломить печенье</button>');
   }
-  return '<section class="festive" data-date="' + date + '"><span aria-hidden="true">' + holidayIcons[date] + '</span>' + content + '</section>';
+  return '<section class="festive" data-date="' + date + '"><span aria-hidden="true">' + emojiImage(holidayIcons[date]) + '</span>' + content + '</section>';
 }

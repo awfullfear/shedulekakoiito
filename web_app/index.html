@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="blue">
+<html lang="ru" data-theme="glass">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -20,14 +20,14 @@
   <link rel="manifest" href="./manifest.json">
 
   <!-- Styles -->
-  <link rel="stylesheet" href="./style.css?v=34">
+  <link rel="stylesheet" href="./style.css?v=36">
 </head>
 <body>
   <div class="app-container">
     <!-- Header -->
     <header>
       <div class="brand-section">
-        <span class="brand-title">МАБиУ · Расписание <span id="headerThemeEmoji" class="header-theme-emoji">🌊</span></span>
+        <span class="brand-title">МАБиУ · Расписание <span id="headerThemeEmoji" class="header-theme-emoji"><img class="emoji-art" src="./data/emoji/water_wave_3d.png" alt="🌊"></span></span>
         <button id="groupSelectorBtn" class="group-selector-btn" type="button" aria-label="Выбрать направление">
           <span id="currentGroupLabel">Выбрать направление</span>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -63,7 +63,7 @@
     <div class="status-banner-container">
       <div id="statusBanner" class="status-banner">
         <div id="statusIconBox" class="status-icon-box">
-          <span id="statusThemeEmoji" class="status-theme-emoji">🌊</span>
+          <span id="statusThemeEmoji" class="status-theme-emoji"><img class="emoji-art" src="./data/emoji/water_wave_3d.png" alt="🌊"></span>
           <svg id="statusFallbackIcon" class="status-fallback-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10"></circle>
             <polyline points="12 6 12 12 16 14"></polyline>
@@ -215,16 +215,17 @@
           <div class="settings-section">
             <div class="settings-section-header">
               <span class="settings-section-title">Что нового</span>
-              <span class="changelog-pill">v34 · 29.12</span>
+              <span class="changelog-pill">v36 · 29.12</span>
             </div>
             <div class="settings-card changelog-card">
               <div class="changelog-entry current">
                 <div class="changelog-entry-header">
-                  <span class="changelog-version-tag">v34</span>
+                  <span class="changelog-version-tag">v36</span>
                   <span class="changelog-date">29 декабря 2026</span>
                   <span class="changelog-current-badge">Актуально</span>
                 </div>
                 <ul class="changelog-list">
+                  <li>В «Океан» вернулись морские эмодзи. Во всех темах теперь объёмные значки.</li>
                   <li>В разделе «Экзамены» можно выбрать одну из 15 групп набора 2026 года.</li>
                   <li>Загляните в календарь 30 и 31 декабря и 1 января. На каждый день приготовили сюрприз!</li>
                 </ul>
@@ -366,6 +367,6 @@
   <!-- SheetJS for parsing schedules on non-GitHub hosts -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- Main Application Logic -->
-  <script src="./app.js?v=35"></script>
+  <script src="./app.js?v=36"></script>
 </body>
 </html>

@@ -61,6 +61,7 @@ jobs:
           mkdir -p _site/web_app/data
           cp index.html _site/
           cp web_app/{index.html,app.js,style.css,manifest.json,service-worker.js,favicon.svg,icon-192.png,icon-512.png,apple-touch-icon.png,schedule.json} _site/web_app/
+          cp -R web_app/data/emoji _site/web_app/data/
           cp web_app/data/{schedule,exams}.json _site/web_app/data/
 
       - name: Upload site

@@ -1737,3 +1737,7 @@ html[data-theme]:not([data-theme="glass"]) :is(.day-pill.active,.schedule-view-s
 }
 html[data-theme] :is(.theme-choice-item.active,.theme-btn.active) {background:var(--primary-light);border-color:var(--primary)}
 html[data-theme] .theme-decorations {z-index:1;opacity:.65}
+
+.emoji-art {display:inline-block;width:1.18em;height:1.18em;vertical-align:-.23em;object-fit:contain;pointer-events:none}
+.floating-emoji-glyph .emoji-art {display:block}
+.day-name .emoji-art {margin-right:2px}
