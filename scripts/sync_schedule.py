@@ -489,6 +489,9 @@ def sync_exams(items):
     try:
         with open(EXAMS_JSON_PATH, encoding='utf-8') as existing:
             saved = json.load(existing)
+            # A credit workbook must not replace a manually published exam session.
+            if saved.get('manual') and saved.get('groups'):
+                return
             disk_signature = saved.get('diskSourceSignature', saved.get('sourceSignature'))
             if disk_signature == signature and saved.get('groups'):
                 return

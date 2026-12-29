@@ -1736,6 +1736,4 @@ html[data-theme]:not([data-theme="glass"]) :is(.day-pill.active,.schedule-view-s
   border-color:color-mix(in srgb,var(--accent) 38%,transparent);
 }
 html[data-theme] :is(.theme-choice-item.active,.theme-btn.active) {background:var(--primary-light);border-color:var(--primary)}
-html[data-theme] .theme-btn:first-child {grid-column:1/-1;flex-direction:row;justify-content:center;align-items:center;gap:10px}
-html[data-theme] .theme-btn:first-child .theme-name {font-size:14px}
 html[data-theme] .theme-decorations {z-index:1;opacity:.65}

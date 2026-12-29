@@ -334,17 +334,6 @@ const THEMES = [
     burstColors: ['#4baeff', '#8c7eff', '#d6ffff']
   },
   {
-    id: 'blue',
-    name: 'Океан',
-    emoji: '🌊',
-    color: '#2563eb',
-    desc: 'Сапфировые волны и морская пена',
-    glass: ['#193fa0', '#00798e', '#86d7ff', 0.45],
-    floatingEmojis: ['🌊', '🫧', '🐚', '🐬', '🐳', '💧'],
-    burstColors: ['#3b82f6', '#38bdf8', '#93c5fd', '#2563eb'],
-    sparkEmoji: '🫧'
-  },
-  {
     id: 'emerald',
     name: 'Изумруд',
     emoji: '🌿',
@@ -405,9 +394,9 @@ function getValidThemeId(themeId) {
   return THEMES.some(t => t.id === themeId) ? themeId : 'glass';
 }
 
-const storedGroupRaw = (localStorage.getItem('mabiu_group') || '').trim();
+const currentGroup = 'ЛОМО26/СО';
+localStorage.setItem('mabiu_group', currentGroup);
 let scheduleData = null;
-let currentGroup = storedGroupRaw || null;
 let currentTheme = getValidThemeId(localStorage.getItem('mabiu_theme'));
 let emojisEnabled = localStorage.getItem('mabiu_emojis_enabled') !== '0';
 const savedScheduleView = localStorage.getItem('mabiu_schedule_view');
@@ -416,7 +405,7 @@ let examData = null;
 let examStatus = 'loading';
 let examRequest = null;
 try {
-  const cachedExams = JSON.parse(localStorage.getItem('mabiu_exams'));
+  const cachedExams = JSON.parse(localStorage.getItem('mabiu_january_exams'));
   if (cachedExams?.groups && cachedExams.sourceSignature) examData = cachedExams;
 } catch (_) {}
 const holidayIcons = { '2026-12-30': '🍊', '2026-12-31': '🎄', '2027-01-01': '🥠' };
@@ -461,7 +450,6 @@ const daysCarousel = document.getElementById('daysCarousel');
 
 const dayViewBtn = document.getElementById('dayViewBtn');
 const examViewBtn = document.getElementById('examViewBtn');
-const examGroupSelect = document.getElementById('examGroupSelect');
 const examGroupFilter = document.getElementById('examGroupFilter');
 const daysSection = document.querySelector('.days-section');
 const weekViewBtn = document.getElementById('weekViewBtn');
@@ -1128,11 +1116,6 @@ async function initApp() {
     };
   }
 
-  // Validate previously saved group against loaded groups (never auto-select if unset)
-  if (currentGroup && scheduleData.groups && scheduleData.groups.length > 0 && !scheduleData.groups.includes(currentGroup)) {
-    currentGroup = null;
-    localStorage.removeItem('mabiu_group');
-  }
   updateGroupLabelUI();
 
   updateSettingsLabels();
@@ -1353,7 +1336,7 @@ function refreshExams() {
       examData = data;
       examStatus = 'ready';
       try {
-        localStorage.setItem('mabiu_exams', JSON.stringify(data));
+        localStorage.setItem('mabiu_january_exams', JSON.stringify(data));
       } catch (_) {}
       if (scheduleData) {
         setupDaysCarousel();
@@ -1371,27 +1354,12 @@ function refreshExams() {
   return examRequest;
 }
 
-function isExamGroup26(group) {
-  return /(?:^|[^0-9])26\s*\//.test(group);
-}
-
-function examGroupParts(group) {
-  const name = String(group || '').trim();
-  const part = name.match(/^(.*?)(?:,\s*подгруппа\s*(\d+)|\s+(\d+)\s+подгруппа)$/i);
-  return part ? [comparableText(part[1]), part[2] || part[3]] : [comparableText(name), ''];
-}
-
 function examsForGroup(group) {
-  if (!group || !examData?.groups) return [];
-  const targets = /,\s*подгруппа\s*\d+$/i.test(group) ? [group] : group.split(/[,;]/);
-  const parts = targets.map(examGroupParts);
   const today = getTodayDateStr();
-  return Object.entries(examData.groups).flatMap(([sourceGroup, exams]) => {
-    if (!isExamGroup26(sourceGroup)) return [];
-    const [base, subgroup] = examGroupParts(sourceGroup);
-    if (!parts.some(([target, targetSubgroup]) => base === target && (!subgroup || subgroup === targetSubgroup))) return [];
-    return exams.filter(exam => exam.date >= today).map(exam => ({ ...exam, sourceGroup, isExam: true, pairNumber: exam.lessonType }));
-  }).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+  return (examData?.groups?.[group] || [])
+    .filter(exam => exam.date >= today && exam.lessonType === 'Экзамен')
+    .map(exam => ({ ...exam, sourceGroup: group, isExam: true, pairNumber: exam.lessonType }))
+    .sort((a,b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 }
 
 function lessonStart(lesson) {
@@ -1412,24 +1380,14 @@ function dayWithExams(groupDays, date, exams) {
 function renderExams() {
   if (!examData) {
     lessonsList.innerHTML = '<div class="empty-card"><div class="empty-title">' +
-      (examStatus === 'error' ? 'Не удалось загрузить зачёты' : 'Загружаем зачёты…') + '</div></div>';
+      (examStatus === 'error' ? 'Не удалось загрузить экзамены' : 'Загружаем экзамены…') + '</div></div>';
     return;
   }
-  if (examGroupSelect.dataset.signature !== examData.sourceSignature) {
-    const selected = examGroupSelect.value;
-    examGroupSelect.replaceChildren(new Option('Моя группа', ''));
-    for (const group of Object.keys(examData.groups).filter(isExamGroup26)) {
-      examGroupSelect.add(new Option(group, group));
-    }
-    examGroupSelect.value = Object.hasOwn(examData.groups, selected) && isExamGroup26(selected) ? selected : '';
-    examGroupSelect.dataset.signature = examData.sourceSignature;
-  }
-  examGroupSelect.options[0].textContent = currentGroup ? 'Моя группа · ' + currentGroup : 'Выберите группу';
-  const group = examGroupSelect.value || currentGroup;
+  const group = currentGroup;
   const exams = examsForGroup(group);
   if (!exams.length) {
     lessonsList.innerHTML = '<div class="empty-card"><div class="empty-title">' +
-      (group ? 'Предстоящих зачётов нет' : 'Выберите группу для просмотра зачётов') +
+      (group ? 'Предстоящих экзаменов нет' : 'Выберите группу для просмотра экзаменов') +
       '</div></div>';
     return;
   }
@@ -1492,7 +1450,7 @@ function renderLessons() {
     nextWeekBtn.disabled = dates[dates.length - 1] <= weekEnd;
   }
   const shortDate = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  dayHeadingText.textContent = showExams ? 'Расписание зачётов' : showWeek
+  dayHeadingText.textContent = showExams ? 'Расписание экзаменов' : showWeek
     ? shortDate.format(new Date(weekStart < getTodayDateStr() ? getTodayDateStr() : weekStart)) + ' — ' + shortDate.format(new Date(weekEnd))
     : formatDateToRu(selectedDateStr);
   dayBadgeToday.style.display = !showWeek && !showExams && selectedDateStr === getTodayDateStr() ? 'inline-block' : 'none';
@@ -1657,7 +1615,7 @@ function findNextDayWithLessons(fromDateStr) {
     if (!first) continue;
     const day = new Date(date + 'T00:00:00Z').getUTCDay();
     const weekdays = ['воскресенье', 'понедельник', 'вторник', 'среду', 'четверг', 'пятницу', 'субботу'];
-    const label = first.isExam ? 'Следующий зачёт' : 'Следующие пары';
+    const label = first.isExam ? 'Следующий экзамен' : 'Следующие пары';
     return label + ' в ' + weekdays[day] + ' (' + date.slice(8) + '.' + date.slice(5, 7) + ') к ' + lessonStart(first);
   }
   return null;
@@ -1785,10 +1743,10 @@ function updateTickerOnce() {
   if (todayLessons.length === 0) {
     const exams = groupExams.filter(exam => exam.date === todayStr);
     if (exams.length) {
-      statusBadge.textContent = 'Зачёты';
+      statusBadge.textContent = 'Экзамены';
       statusBadge.style.color = 'var(--primary)';
       statusBadge.style.backgroundColor = 'var(--primary-light)';
-      statusTitle.textContent = 'Сегодня зачёты';
+      statusTitle.textContent = exams.length === 1 ? 'Сегодня экзамен' : 'Сегодня экзамены';
       statusSubtitle.textContent = exams[0].time + ' — ' + exams[0].subject;
       return;
     }
@@ -1917,10 +1875,7 @@ function closeGroupModal() {
 function renderGroupList(query) {
   groupList.innerHTML = '';
   const q = query.trim().toLowerCase();
-  const allGroups = (scheduleData?.groups && scheduleData.groups.length > 0)
-    ? scheduleData.groups
-    : (currentGroup ? [currentGroup] : []);
-
+  const allGroups = [currentGroup];
   const filtered = allGroups.filter((g) => {
     return g.toLowerCase().includes(q);
   });
@@ -1937,26 +1892,11 @@ function renderGroupList(query) {
     item.textContent = grp;
 
     item.addEventListener('click', () => {
-      setGroup(grp);
       closeGroupModal();
     });
 
     groupList.appendChild(item);
   });
-}
-
-function setGroup(groupName) {
-  if (!groupName || currentGroup === groupName) return;
-  currentGroup = groupName;
-  examGroupSelect.value = '';
-  localStorage.setItem('mabiu_group', currentGroup);
-  updateGroupLabelUI();
-
-  selectedDateStr = getTodayDateStr();
-  setupDaysCarousel(true);
-  renderLessons();
-  updateTickerOnce();
-  showToast(`Выбрано направление: ${groupName}`);
 }
 
 // --- Settings ---
@@ -2319,11 +2259,6 @@ async function checkYandexDiskUpdates(isManual = false) {
       const updated = pruneScheduleData(normalizeScheduleData(nextSchedule));
       scheduleData = updated;
       saveScheduleDataSafe(scheduleData);
-      if (currentGroup && !scheduleData.groups.includes(currentGroup)) {
-        currentGroup = null;
-        localStorage.removeItem('mabiu_group');
-        updateGroupLabelUI();
-      }
       updateSettingsLabels();
       setupDaysCarousel();
       renderLessons();
@@ -2496,11 +2431,6 @@ async function resetSchedule() {
   try {
     scheduleData = await loadPublishedSchedule();
     saveScheduleDataSafe(scheduleData);
-    if (currentGroup && scheduleData.groups && !scheduleData.groups.includes(currentGroup)) {
-      currentGroup = null;
-      localStorage.removeItem('mabiu_group');
-      updateGroupLabelUI();
-    }
     updateSettingsLabels();
     selectedDateStr = getTodayDateStr();
     setupDaysCarousel(true);
@@ -2589,7 +2519,6 @@ function setupEventListeners() {
   dayViewBtn.addEventListener('click', () => setScheduleView('day'));
   weekViewBtn.addEventListener('click', () => setScheduleView('week'));
   examViewBtn.addEventListener('click', () => setScheduleView('exams'));
-  examGroupSelect.addEventListener('change', renderExams);
   previousWeekBtn.addEventListener('click', () => navigateWeek(-1));
   nextWeekBtn.addEventListener('click', () => navigateWeek(1));
   lessonsList.addEventListener('change', event => {

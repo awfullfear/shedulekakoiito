@@ -20,7 +20,7 @@
   <link rel="manifest" href="./manifest.json">
 
   <!-- Styles -->
-  <link rel="stylesheet" href="./style.css?v=32">
+  <link rel="stylesheet" href="./style.css?v=33">
 </head>
 <body>
   <div class="app-container">
@@ -94,7 +94,7 @@
         <div class="schedule-view-switch" role="group" aria-label="Вид расписания">
           <button id="dayViewBtn" type="button" aria-pressed="true">День</button>
           <button id="weekViewBtn" type="button" aria-pressed="false">Неделя</button>
-          <button id="examViewBtn" type="button" aria-pressed="false">Зачёты</button>
+          <button id="examViewBtn" type="button" aria-pressed="false">Экзамены</button>
         </div>
         <div id="weekNavigation" class="week-navigation" role="group" aria-label="Выбор недели" hidden>
           <button id="previousWeekBtn" type="button" aria-label="Предыдущая неделя">‹</button>
@@ -105,10 +105,10 @@
         <span id="dayHeadingText">Загрузка...</span>
         <span id="dayBadgeToday" class="day-badge-today" style="display: none;">Сегодня</span>
       </div>
-      <label id="examGroupFilter" class="exam-group-filter" hidden>
+      <div id="examGroupFilter" class="exam-group-filter" hidden>
         <span>Группа</span>
-        <select id="examGroupSelect"><option value="">Моя группа</option></select>
-      </label>
+        <strong>ЛОМО26/СО</strong>
+      </div>
       <div id="lessonsList">
         <!-- Rendered dynamically by app.js -->
       </div>
@@ -215,17 +215,17 @@
           <div class="settings-section">
             <div class="settings-section-header">
               <span class="settings-section-title">Что нового</span>
-              <span class="changelog-pill">v32 · 29.12</span>
+              <span class="changelog-pill">v33 · 29.12</span>
             </div>
             <div class="settings-card changelog-card">
               <div class="changelog-entry current">
                 <div class="changelog-entry-header">
-                  <span class="changelog-version-tag">v32</span>
+                  <span class="changelog-version-tag">v33</span>
                   <span class="changelog-date">29 декабря 2026</span>
                   <span class="changelog-current-badge">Актуально</span>
                 </div>
                 <ul class="changelog-list">
-                  <li>Liquid Glass теперь основная тема. У всех шести цветных тем свои переливы на тёмном стекле.</li>
+                  <li>В разделе «Экзамены» появились даты, время и аудитории для ЛОМО26/СО.</li>
                   <li>Загляните в календарь 30 и 31 декабря и 1 января. На каждый день приготовили сюрприз!</li>
                 </ul>
               </div>
@@ -366,6 +366,6 @@
   <!-- SheetJS for parsing schedules on non-GitHub hosts -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- Main Application Logic -->
-  <script src="./app.js?v=32"></script>
+  <script src="./app.js?v=33"></script>
 </body>
 </html>
