@@ -412,7 +412,8 @@ try {
   const cachedExams = JSON.parse(localStorage.getItem('mabiu_exams'));
   if (cachedExams?.groups && cachedExams.sourceSignature) examData = cachedExams;
 } catch (_) {}
-const holidayDate = '2027-01-01';
+const holidayIcons = { '2026-12-30': '🍊', '2026-12-31': '🎄', '2027-01-01': '🥠' };
+let calendarToday = getTodayDateStr();
 let selectedDateStr = getTodayDateStr();
 let tickerTimerId = null;
 
@@ -482,11 +483,7 @@ const toastEl = document.getElementById('toast');
 // --- Helper Functions ---
 
 function getTodayDateStr() {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
 }
 
 function formatDateToRu(dateStr) {
@@ -1023,14 +1020,14 @@ async function initApp() {
   selectedDateStr = getTodayDateStr();
   setupDaysCarousel(true);
   renderLessons();
-  if (location.hash === '#new-year') {
+  if (location.hash === '#new-year' && getTodayDateStr() <= '2027-01-01') {
     scheduleView = 'day';
-    selectDay(holidayDate);
+    selectDay('2027-01-01');
   }
   startLiveTicker();
 
   // Prompt user to pick direction immediately if not saved yet
-  if (!currentGroup && scheduleView !== 'exams' && selectedDateStr !== holidayDate) {
+  if (!currentGroup && scheduleView !== 'exams' && !holidayIcons[selectedDateStr]) {
     openGroupModal({ autoFocus: false });
   }
 
@@ -1088,7 +1085,7 @@ function getSortedAvailableDates() {
   const todayStr = getTodayDateStr();
   const dateSet = new Set();
   dateSet.add(todayStr);
-  if (todayStr <= shiftDateStr(holidayDate, 7)) dateSet.add(holidayDate);
+  Object.keys(holidayIcons).forEach(date => dateSet.add(date));
 
   const groupSchedule = currentGroup ? scheduleData?.schedules?.[currentGroup] : null;
 
@@ -1101,23 +1098,9 @@ function getSortedAvailableDates() {
 
   for (const exam of examsForGroup(currentGroup)) dateSet.add(exam.date);
 
-  // Also include the surrounding days of current week (Monday to Sunday - full 7 days)
-  const today = new Date();
-  const currentDow = today.getDay() === 0 ? 7 : today.getDay();
-  const monday = new Date(today);
-  monday.setDate(today.getDate() - (currentDow - 1));
-
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + i);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    dateSet.add(`${y}-${m}-${day}`);
-  }
-
-  // Convert to sorted array
-  return Array.from(dateSet).sort();
+  const monday = getWeekStart(todayStr);
+  for (let i = 0; i < 7; i++) dateSet.add(shiftDateStr(monday, i));
+  return [...dateSet].filter(date => date >= todayStr).sort();
 }
 
 function setupDaysCarousel(preferToday = false) {
@@ -1125,7 +1108,7 @@ function setupDaysCarousel(preferToday = false) {
   const todayStr = getTodayDateStr();
 
   // If preferToday is requested (app launch, group switch) or selectedDateStr is unset or invalid:
-  const invalidDate = !selectedDateStr || (scheduleView === 'day' ? !dates.includes(selectedDateStr) :
+  const invalidDate = !selectedDateStr || selectedDateStr < todayStr || (scheduleView === 'day' ? !dates.includes(selectedDateStr) :
     getWeekStart(selectedDateStr) < getWeekStart(dates[0]) ||
     getWeekStart(selectedDateStr) > getWeekStart(dates[dates.length - 1]));
   if (preferToday || invalidDate) {
@@ -1154,10 +1137,10 @@ function setupDaysCarousel(preferToday = false) {
     const pill = document.createElement('div');
     pill.className = `day-pill ${isWeekend ? 'weekend' : ''} ${isActive ? 'active' : ''}`;
     pill.dataset.date = dStr;
-    if (dStr === holidayDate) pill.classList.add("holiday-date");
+    if (holidayIcons[dStr]) pill.classList.add("holiday-date");
 
     pill.innerHTML = `
-      <span class="day-name">${dStr === holidayDate ? "🎁 Янв" : dayNamesShort[dow]}</span>
+      <span class="day-name">${(holidayIcons[dStr] || '') + dayNamesShort[dow]}</span>
       <span class="day-number">${d}</span>
       ${isToday ? '<span class="today-dot"></span>' : ''}
     `;
@@ -1181,6 +1164,7 @@ function setupDaysCarousel(preferToday = false) {
 }
 
 function selectDay(dateStr) {
+  if (dateStr < getTodayDateStr()) return;
   selectedDateStr = dateStr;
 
   // Update pills UI
@@ -1282,11 +1266,12 @@ function examsForGroup(group) {
   if (!group || !examData?.groups) return [];
   const targets = /,\s*подгруппа\s*\d+$/i.test(group) ? [group] : group.split(/[,;]/);
   const parts = targets.map(examGroupParts);
+  const today = getTodayDateStr();
   return Object.entries(examData.groups).flatMap(([sourceGroup, exams]) => {
     if (!isExamGroup26(sourceGroup)) return [];
     const [base, subgroup] = examGroupParts(sourceGroup);
     if (!parts.some(([target, targetSubgroup]) => base === target && (!subgroup || subgroup === targetSubgroup))) return [];
-    return exams.map(exam => ({ ...exam, sourceGroup, isExam: true, pairNumber: exam.lessonType }));
+    return exams.filter(exam => exam.date >= today).map(exam => ({ ...exam, sourceGroup, isExam: true, pairNumber: exam.lessonType }));
   }).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 }
 
@@ -1325,7 +1310,7 @@ function renderExams() {
   const exams = examsForGroup(group);
   if (!exams.length) {
     lessonsList.innerHTML = '<div class="empty-card"><div class="empty-title">' +
-      (group ? 'Для этой группы зачётов в файле нет' : 'Выберите группу для просмотра зачётов') +
+      (group ? 'Предстоящих зачётов нет' : 'Выберите группу для просмотра зачётов') +
       '</div></div>';
     return;
   }
@@ -1345,7 +1330,7 @@ function renderExams() {
 function renderWeek(groupDays, start, exams) {
   const days = Array.from({ length: 7 }, (_, index) => shiftDateStr(start, index));
   const today = getTodayDateStr();
-  lessonsList.innerHTML = '<div class="week-days">' + days.map(date => {
+  lessonsList.innerHTML = '<div class="week-days">' + days.filter(date => date >= today).map(date => {
     const lessons = dayWithExams(groupDays, date, exams);
     const entries = lessons.map((lesson, index) => {
       const previous = parseLessonTimeInterval(lessons[index - 1]?.time);
@@ -1362,8 +1347,8 @@ function renderWeek(groupDays, start, exams) {
     return '<section class="week-day' + (date === today ? ' week-day-today' : '') + '">' +
       '<button class="week-day-link" type="button" data-open-date="' + date + '">' +
       escapeHtml(formatDateToRu(date)) + (date === today ? '<span>Сегодня</span>' : '') + '</button>' +
-      (date === holidayDate ? holidayCard() : "") +
-      (date === holidayDate && !entries ? '' : entries ? '<ul class="week-lessons">' + entries + '</ul>' :
+      (holidayIcons[date] ? holidayCard(date) : "") +
+      (holidayIcons[date] && !entries ? '' : entries ? '<ul class="week-lessons">' + entries + '</ul>' :
         '<p class="week-empty">' + (Object.hasOwn(groupDays, date) ? 'Пар нет' : 'Нет данных') + '</p>') +
       '</section>';
   }).join('') + '</div>';
@@ -1389,7 +1374,7 @@ function renderLessons() {
   }
   const shortDate = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   dayHeadingText.textContent = showExams ? 'Расписание зачётов' : showWeek
-    ? shortDate.format(new Date(weekStart)) + ' — ' + shortDate.format(new Date(weekEnd))
+    ? shortDate.format(new Date(weekStart < getTodayDateStr() ? getTodayDateStr() : weekStart)) + ' — ' + shortDate.format(new Date(weekEnd))
     : formatDateToRu(selectedDateStr);
   dayBadgeToday.style.display = !showWeek && !showExams && selectedDateStr === getTodayDateStr() ? 'inline-block' : 'none';
 
@@ -1399,8 +1384,8 @@ function renderLessons() {
     renderExams();
     return;
   }
-  if (!showWeek && selectedDateStr === holidayDate) {
-    lessonsList.innerHTML = holidayCard();
+  if (!showWeek && holidayIcons[selectedDateStr]) {
+    lessonsList.innerHTML = holidayCard(selectedDateStr);
     if (!currentGroup) return;
   }
   if (!currentGroup) {
@@ -1432,7 +1417,7 @@ function renderLessons() {
     return;
   }
   const lessons = dayWithExams(groupDays, selectedDateStr, exams);
-  if (selectedDateStr === holidayDate && !lessons.length) return;
+  if (holidayIcons[selectedDateStr] && !lessons.length) return;
 
   if (lessons.length === 0) {
     // Empty state
@@ -1651,6 +1636,14 @@ function startLiveTicker() {
 }
 
 function updateTickerOnce() {
+  if (calendarToday !== getTodayDateStr()) {
+    calendarToday = getTodayDateStr();
+    setupDaysCarousel();
+    renderLessons();
+  }
+  const clock = lessonsList.querySelector('[data-countdown]');
+  if (clock) clock.textContent = countdown();
+
   if (!currentGroup) {
     if (statusBanner) statusBanner.classList.add('clickable');
     statusBadge.textContent = 'Начало работы';
@@ -2480,9 +2473,20 @@ function setupEventListeners() {
   examGroupSelect.addEventListener('change', renderExams);
   previousWeekBtn.addEventListener('click', () => navigateWeek(-1));
   nextWeekBtn.addEventListener('click', () => navigateWeek(1));
+  lessonsList.addEventListener('change', event => {
+    const box = event.target;
+    if (!box.matches('[data-rest]')) return;
+    localStorage.setItem('rest-2026-' + box.dataset.rest, String(box.checked));
+    const card = box.closest('.festive');
+    card.querySelector('small').textContent = restGrade(card.querySelectorAll(':checked').length);
+  });
   lessonsList.addEventListener('click', event => {
-    if (event.target.closest('.holiday-play')) {
-      openSnowMail();
+    const cookie = event.target.closest('[data-cookie]');
+    if (cookie) {
+      const phrase = fortunes[Math.floor(Math.random() * fortunes.length)];
+      localStorage.setItem('fortune-2027', phrase);
+      cookie.previousElementSibling.textContent = phrase;
+      cookie.remove();
       return;
     }
     const date = event.target.closest('[data-open-date]')?.dataset.openDate;
@@ -2567,406 +2571,39 @@ document.addEventListener('DOMContentLoaded', () => {
   initApp();
 });
 
-function holidayCard() {
-  return `<section class="snow-invite">
-    <strong>Снежная почта</strong>
-    <p>Лови подарки, прокачивай санки и одолей пятерых боссов. В финале ждёт Ректор Метель!</p>
-    <button class="holiday-play" type="button">Играть</button>
-  </section>`;
+const fortunes = [
+  'В новом году ты однажды проснёшься к первой паре и узнаешь, что она вторая.',
+  'В билете попадётся именно та тема, которую ты объяснял другу в коридоре.',
+  'В этом году тебя ждёт автомат по самому неожиданному предмету.',
+  'Случайное «место свободно?» станет началом отличной дружбы.',
+  'Однажды весь групповой проект будет готов за день до дедлайна. Даже твоя часть.'
+];
+
+function countdown() {
+  const seconds = Math.ceil((Date.parse('2027-01-01T00:00:00+03:00') - Date.now()) / 1000);
+  if (seconds <= 0) return 'С Новым годом!';
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(n => String(n).padStart(2, '0')).join(':');
 }
 
-function openSnowMail() {
-  const dialog = document.createElement('dialog');
-  dialog.className = 'snow-mail';
-  dialog.setAttribute('aria-label', 'Снежная почта');
-  dialog.innerHTML = `<div class="snow-bar"><b>Снежная почта</b>
-    <output></output><button type="button" aria-label="Закрыть игру">×</button></div>
-    <div class="snow-stage">
-      <canvas width="720" height="840" tabindex="0" aria-label="Управляй санками пальцем или стрелками"></canvas>
-      <div class="snow-panel">
-        <h2></h2><p></p><div class="snow-upgrades"></div>
-        <button class="holiday-play">Начать</button>
-      </div>
-    </div>
-    <div class="snow-footer"><span></span><button class="snow-shop">Магазин</button></div>`;
-  document.body.append(dialog);
-  const panel = dialog.querySelector('.snow-panel');
-  const shop = dialog.querySelector('.snow-shop');
-  const upgrades = dialog.querySelector('.snow-upgrades');
-  const canvas = dialog.querySelector('canvas');
+function restGrade(count) {
+  return count === 3 ? 'Зачтено! Можно на каникулы ✓' : 'Выполнено ' + count + ' из 3';
+}
 
-  const ctx = canvas.getContext('2d');
-  ctx.scale(2, 2);
-  const output = dialog.querySelector('output');
-  const caption = dialog.querySelector('.snow-footer span');
-  const start = dialog.querySelector('.holiday-play');
-  const keys = new Set();
-  const flakes = Array.from({ length: 68 }, () => ({
-    x: Math.random() * 360, y: Math.random() * 420, size: 0.6 + Math.random() * 1.5
-  }));
-  const sky = ctx.createLinearGradient(0, 0, 0, 420);
-  sky.addColorStop(0, '#101e48');
-  sky.addColorStop(0.65, '#176b82');
-  sky.addColorStop(1, '#81dcd5');
-  let score = 0;
-  let best = Number(localStorage.getItem('snow-mail-best')) || 0;
-  let elapsed = 0;
-  let previous = 0;
-  let nextDrop = 0;
-  let frame;
-  let sled = 180;
-  let drops = [];
-
-  const bosses = [
-    ['Декан Мороз', '⛄', '#bc3155', 11, 2.05],
-    ['Ёлка-двоечница', '🎄', '#08745d', 14, 1.8],
-    ['Пингвин-завхоз', '🐧', '#365abd', 16, 1.6],
-    ['Мандаринатор', '🍊', '#bc500c', 20, 1.45],
-    ['Ректор Метель', '🌪️', '#7329a6', 27, 1.2]
-  ];
-  const items = [
-    { name: 'Липучки', hint: 'Лови подарки на 8 / 16 пикселей дальше', cost: 15, max: 2 },
-    { name: 'Двойное дно', hint: 'Каждый 6-й / 4-й подарок в бою наносит +1 урона', cost: 18, max: 2 },
-    { name: 'Ледяной щит', hint: 'Блокирует одно попадание за забег', cost: 28, max: 1 }
-  ];
-  const saveKey = 'snow-mail-progress';
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(saveKey)) || {}; } catch {}
-  const levels = items.map(() => 0);
-  let coins = 0;
-  best = Math.max(best, Number(saved.best) || 0);
-  let mode = 'ready';
-  let hearts = 3;
-  let combo = 0;
-  let wave = 1;
-  let boss = null;
-  let bossAt = 10;
-  let shield = false, charge = 0, clearSnow = false;
-  let effects = [];
-
-  function save() {
-    best = Math.max(score, best);
-    try {
-      localStorage.setItem(saveKey, JSON.stringify({ best }));
-    } catch {}
+function holidayCard(date) {
+  let content;
+  if (date === '2026-12-30') {
+    const tasks = ['Убрать конспекты подальше', 'Почистить мандарин одной спиралью', 'Выключить будильник на первую пару'];
+    const done = tasks.map((_, i) => localStorage.getItem('rest-2026-' + i) === 'true');
+    content = '<h3>Зачёт по отдыху</h3>' + tasks.map((task, i) =>
+      '<label><input type="checkbox" data-rest="' + i + '"' + (done[i] ? ' checked' : '') + '>' + task + '</label>'
+    ).join('') + '<small>' + restGrade(done.filter(Boolean).length) + '</small>';
+  } else if (date === '2026-12-31') {
+    content = '<h3>До Нового года</h3><b data-countdown>' + countdown() + '</b><p>Полночь по Москве · Аудитория «У ёлки»</p>';
+  } else {
+    const phrase = localStorage.getItem('fortune-2027');
+    content = '<h3>С Новым 2027 годом!</h3><p>' + (fortunes.includes(phrase) ? phrase + '</p>' :
+      'Внутри печенья — твоё предсказание на год.</p><button type="button" data-cookie>Разломить печенье</button>');
   }
-
-  function showPanel(state) {
-    mode = state;
-    cancelAnimationFrame(frame);
-    keys.clear();
-    panel.hidden = false;
-    shop.hidden = true;
-    dialog.querySelector('h2').textContent = state === 'won' ? 'Сессия закрыта!' : state === 'over' ? 'Санки в сугробе!' :
-      state === 'paused' ? 'Пит-стоп' : 'Ночная смена';
-    dialog.querySelector('p').textContent = ['over', 'won'].includes(state)
-      ? 'Очки ' + score + ' · Рекорд ' + best + ' · Боссов побеждено ' + (wave - 1)
-      : state === 'paused' ? 'Покупки действуют до конца забега. После боссов лечения нет.'
-      : 'Пальцем или стрелками лови подарки. Урон 1, золотой — 3. Каждый снежок −1 ♥. Монеты и покупки сгорают при рестарте.';
-    start.textContent = state === 'paused' ? 'Продолжить' : state !== 'ready' ? 'Ещё раз' : 'Поехали!';
-    upgrades.replaceChildren();
-    upgrades.hidden = state !== "paused";
-    if (state === "paused") items.forEach((item, i) => {
-      const button = document.createElement('button');
-      const price = item.cost * (levels[i] + 1);
-      const full = levels[i] >= item.max;
-      button.disabled = full || coins < price;
-      button.innerHTML = '<span>' + item.name + ' · ' + levels[i] + '/' + item.max +
-        '<small>' + item.hint + '</small></span><b>' + (full ? 'Макс.' : price + ' 🪙') + '</b>';
-      button.onclick = () => {
-        if (levels[i] >= item.max || coins < price) return;
-        coins -= price;
-        levels[i]++;
-        if (i === 2) shield = true;
-
-        save();
-        showPanel(state);
-      };
-      upgrades.append(button);
-    });
-    paint();
-    start.focus();
-  }
-
-  function pop(text, x, y, color = '#ffdf74') {
-    effects.push({ text, x, y, color, until: elapsed + 0.75 });
-  }
-
-  function drawBoss() {
-    const x = boss.x;
-    ctx.fillStyle = '#091d38';
-    ctx.fillRect(22, 12, 316, 27);
-    const [name, icon, color] = bosses[wave - 1];
-    ctx.fillStyle = color;
-    ctx.fillRect(22, 12, 316 * boss.hp / boss.max, 27);
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 14px system-ui';
-    ctx.fillStyle = 'white';
-    ctx.fillText(name + '  ·  ' + boss.hp + ' / ' + boss.max, 180, 31);
-    circle(x, 81, 37, color);
-    circle(x, 81, 33, '#e8faff');
-    ctx.font = '50px "Segoe UI Emoji", sans-serif';
-    ctx.fillText(icon, x, 99);
-    if (wave === 5) {
-      ctx.font = '24px "Segoe UI Emoji", sans-serif';
-      ctx.fillText('👑', x, 61);
-    }
-    ctx.font = 'bold 18px system-ui';
-    for (const target of boss.targets) {
-      ctx.fillStyle = '#ff567c44';
-      ctx.fillRect(target - 16, 123, 32, 257);
-      ctx.fillStyle = '#fff';
-      ctx.fillText('!', target, 330);
-    }
-  }
-
-  function aim() {
-    const pattern = wave === 5 ? boss.shots % 4 + 1 : wave;
-    if (pattern === 1) return [sled];
-    if (pattern === 2) return [sled, sled < 180 ? sled + 110 : sled - 110];
-    if (pattern === 3) return (wave === 5 ? Math.floor(boss.shots / 4) : boss.shots) % 2 ? [42, 180, 318] : [110, 250];
-    const center = Math.max(100, Math.min(260, sled));
-    return [center - 86, center, center + 86];
-  }
-
-  function circle(x, y, radius, color) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  function paint() {
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, 360, 420);
-    circle(290, 66, 42, '#fff3bc19');
-    circle(290, 66, 29, '#ffefbf');
-    for (const f of flakes) circle(f.x, (f.y + elapsed * 14 * f.size) % 420, f.size, '#ffffffaa');
-    for (let i = 0; i < 13; i++) {
-      const x = i * 31;
-      const height = 50 + (i * 43) % 82;
-      ctx.fillStyle = i % 2 ? '#0c4856' : '#103952';
-      for (let j = 0; j < 3; j++) {
-        const top = 371 - height + j * height / 4;
-        ctx.beginPath();
-        ctx.moveTo(x, top);
-        ctx.lineTo(x - 15 - j * 6, top + height / 2);
-        ctx.lineTo(x + 15 + j * 6, top + height / 2);
-        ctx.fill();
-        circle(x + (j % 2 ? 8 : -6), top + height / 3, 2, '#ffd980');
-      }
-    }
-    circle(60, 780, 422, '#cef0fb');
-    circle(296, 836, 464, '#edfaff');
-    if (boss) drawBoss();
-    for (const drop of drops) {
-      const { x, y } = drop;
-      if (drop.snow) {
-        circle(x, y, 13, '#bbe5ff');
-        circle(x - 2, y - 2, 10, 'white');
-      } else {
-        ctx.fillStyle = drop.gold ? '#ffc934' : '#ef4057';
-        ctx.fillRect(x - 12, y - 10, 24, 22);
-        ctx.fillRect(x - 14, y - 12, 28, 6);
-        ctx.fillStyle = drop.gold ? '#af421f' : '#ffe499';
-        ctx.fillRect(x - 2, y - 12, 5, 24);
-        circle(x - 4, y - 14, 4, ctx.fillStyle);
-        circle(x + 4, y - 14, 4, ctx.fillStyle);
-      }
-    }
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#84342a';
-    ctx.beginPath();
-    ctx.moveTo(sled - 31, 384);
-    ctx.lineTo(sled + 26, 384);
-    ctx.quadraticCurveTo(sled + 38, 384, sled + 36, 372);
-    ctx.stroke();
-    ctx.fillStyle = '#864334';
-    ctx.fillRect(sled - 20, 373, 5, 10);
-    ctx.fillRect(sled + 15, 373, 5, 10);
-    ctx.fillStyle = '#d52e42';
-    ctx.fillRect(sled - 29, 355, 58, 21);
-    ctx.fillStyle = '#ffd36e';
-    ctx.fillRect(sled - 31, 355, 62, 5);
-    ctx.fillRect(sled - 3, 355, 6, 21);
-    if (levels[0]) {
-      ctx.fillStyle = '#ffdb69';
-      const extension = levels[0] * 8;
-      ctx.fillRect(sled - 30 - extension, 355, extension, 5);
-      ctx.fillRect(sled + 30, 355, extension, 5);
-    }
-    if (shield) {
-      ctx.strokeStyle = '#62ebf8';
-      ctx.beginPath();
-      ctx.arc(sled, 368, 39, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 17px system-ui';
-    for (const effect of effects) {
-      ctx.fillStyle = effect.color;
-      ctx.fillText(effect.text, effect.x, effect.y - (elapsed + 0.75 - effect.until) * 60);
-    }
-    output.textContent = score + ' ★ · ' + coins + ' 🪙';
-    caption.textContent = mode === 'playing'
-      ? '♥ ' + hearts + '  ·  ×' + multiplier() + '  ·  ' + (boss ? 'Босс ' + wave + '/5' : 'Босс через ' + Math.ceil(bossAt - elapsed) + ' с')
-      : 'Рекорд ' + best + ' · Покупки на забег';
-  }
-
-  function multiplier() {
-    return 1 + Math.min(4, Math.floor(combo / 5));
-  }
-
-  function collect(drop) {
-    if (drop.snow) {
-      if (shield) {
-        shield = false;
-        pop('Щит разбит!', sled, 330, '#99ffff');
-        return;
-      }
-      hearts--;
-      combo = 0;
-      pop('−1 ♥', sled, 330, '#ffb9c9');
-      return;
-    }
-    const value = drop.gold ? 3 : 1;
-    combo++;
-    coins += value;
-    score += value * multiplier();
-    pop('+' + value * multiplier(), sled, 330);
-    if (boss) {
-      const bonus = levels[1] && ++charge >= 8 - 2 * levels[1];
-      if (bonus) {
-        charge = 0;
-        pop('+1 урон', boss.x, 145);
-      }
-      boss.hp -= value + Number(bonus);
-      if (boss.hp <= 0) {
-        coins += 4;
-        score += 50 * wave;
-        pop('Зачёт автоматом! +4 🪙', 180, 190);
-        boss = null;
-        wave++;
-        clearSnow = true;
-        bossAt = elapsed + 5;
-      }
-    }
-    save();
-  }
-
-  function tick(now) {
-    if (!dialog.open || mode !== 'playing') return;
-    const dt = previous ? Math.min((now - previous) / 1000, 0.08) : 0;
-    previous = now;
-    elapsed += dt;
-    move(sled + (Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'))) * 365 * dt);
-    if (!boss && elapsed >= bossAt) {
-      const hp = bosses[wave - 1][3];
-      boss = { hp, max: hp, x: 180, targets: [], shots: 0, fireAt: elapsed + 1.6 };
-      pop(bosses[wave - 1][0], 180, 200);
-    }
-    if (boss) {
-      boss.x = 180 + Math.sin(elapsed * 1.9) * 124;
-      if (elapsed >= boss.fireAt) {
-        for (const x of boss.targets) {
-          drops.push({ x, y: 120, snow: true, speed: 310 + wave * 22 });
-        }
-        boss.shots++;
-        boss.targets = [];
-        boss.fireAt = elapsed + bosses[wave - 1][4];
-      } else if (!boss.targets.length && elapsed >= boss.fireAt - 0.75) {
-        boss.targets = aim();
-      }
-    }
-    if (elapsed >= nextDrop) {
-      const roll = Math.random();
-      drops.push({ x: 28 + Math.random() * 304, y: boss ? 122 : -15,
-        snow: roll < (boss ? 0.16 + wave * 0.02 : 0.30), gold: roll > 0.91,
-        speed: Math.min(335, 195 + elapsed * 1.4) });
-      nextDrop = elapsed + Math.max(0.36, 0.58 - elapsed * 0.002);
-    }
-    drops = drops.filter(drop => {
-      if (wave > bosses.length || (clearSnow && drop.snow)) return false;
-      drop.y += drop.speed * dt;
-      const reach = drop.snow ? 35 : 40 + levels[0] * 8;
-      if (hearts && drop.y >= 343 && drop.y <= 375 && Math.abs(drop.x - sled) <= reach) {
-        collect(drop);
-        return false;
-      }
-      if (drop.y < 440) return true;
-      if (!drop.snow) combo = 0;
-      return false;
-    });
-    if (clearSnow) drops = drops.filter(d => !d.snow);
-    clearSnow = false;
-    if (wave > bosses.length) return showPanel('won');
-    effects = effects.filter(effect => effect.until > elapsed);
-    if (!hearts) {
-      save();
-      showPanel('over');
-      return;
-    }
-    paint();
-    frame = requestAnimationFrame(tick);
-  }
-
-
-  function move(x) {
-    sled = Math.max(36, Math.min(324, x));
-  }
-
-  function steer(event) {
-    const rect = canvas.getBoundingClientRect();
-    move((event.clientX - rect.left) * 360 / rect.width);
-  }
-  canvas.onpointerdown = event => {
-    canvas.setPointerCapture(event.pointerId);
-    steer(event);
-  };
-  canvas.onpointermove = event => {
-    if (event.buttons || event.pointerType === 'mouse') steer(event);
-  };
-  canvas.onkeydown = event => {
-    if (['ArrowLeft', 'ArrowRight'].includes(event.key)) {
-      event.preventDefault();
-      keys.add(event.key);
-    }
-  };
-  canvas.onkeyup = event => keys.delete(event.key);
-  canvas.onblur = () => keys.clear();
-  start.onclick = () => {
-    if (mode !== 'paused') {
-      levels.fill(0);
-      clearSnow = false;
-      coins = score = elapsed = nextDrop = combo = charge = 0;
-      shield = false;
-      hearts = 3;
-      bossAt = 10;
-      wave = 1;
-      boss = null;
-      drops = [];
-      effects = [];
-      sled = 180;
-    }
-    previous = 0;
-    mode = 'playing';
-    panel.hidden = true;
-    shop.hidden = false;
-    canvas.focus();
-    frame = requestAnimationFrame(tick);
-  };
-  shop.onclick = () => showPanel('paused');
-  function pauseHiddenGame() {
-    if (document.hidden && mode === 'playing') showPanel('paused');
-  }
-  document.addEventListener('visibilitychange', pauseHiddenGame);
-  dialog.querySelector('.snow-bar button').onclick = () => dialog.close();
-  dialog.onclose = () => {
-    document.removeEventListener('visibilitychange', pauseHiddenGame);
-    cancelAnimationFrame(frame);
-    dialog.remove();
-  };
-  save();
-  dialog.showModal();
-  showPanel('ready');
+  return '<section class="festive" data-date="' + date + '"><span aria-hidden="true">' + holidayIcons[date] + '</span>' + content + '</section>';
 }

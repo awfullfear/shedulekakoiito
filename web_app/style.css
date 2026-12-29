@@ -1940,85 +1940,17 @@ html[data-emojis="off"] .status-fallback-icon {
   }
 }
 .holiday-date:not(.active) { border-color: #159475; }
-.snow-invite, .snow-mail {
-  color: #fff;
-  background: #102748;
-  border: 0;
-  border-radius: 20px;
-  overflow: hidden;
+.festive {
+  padding: 22px 16px; border-radius: 22px; text-align: center; color: #fff;
+  background: radial-gradient(ellipse at top right,#228579,transparent 70%),#083d43;
 }
-.snow-invite {
-  padding: 24px;
-  margin-bottom: 12px;
-  background: radial-gradient(circle at 88% 18%, #ffe6aa 0 15px, #fff2 16px 23px, transparent 24px),
-    linear-gradient(145deg, #102748, #07665f);
-}
-.snow-invite strong { font-size: 23px; }
-.snow-invite p { max-width: 290px; font-size: 14px; line-height: 1.5; margin: 10px 0 18px; }
-.holiday-play {
-  border: none;
-  border-radius: 12px;
-  background: #ffdb86;
-  color: #162b46;
-  font-weight: 750;
-  padding: 12px 22px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.snow-mail { margin: auto; width: min(94vw, 430px); max-height: 96dvh; overflow-y: auto; }
-.snow-mail::backdrop { background: #061225cc; }
-.snow-mail canvas {
-  display: block;
-  width: min(100%, calc((94dvh - 136px) * 0.857));
-  height: auto;
-  margin: auto;
-  touch-action: none;
-  outline-offset: -2px;
-}
-.snow-bar, .snow-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 14px;
-  gap: 8px;
-  font-size: 13px;
-  min-height: 60px;
-}
-.snow-bar button { background: transparent; color: white; border: 0; font-size: 26px; width: 34px; cursor: pointer; }
-.snow-bar output { white-space: nowrap; }
-.snow-footer { justify-content: center; }
-body:has(.snow-mail[open]) { overflow: hidden; }
-.snow-stage { position: relative; }
-.snow-panel {
-  position: absolute;
-  inset: 0;
-  overflow-y: auto;
-  padding: 14px;
-  background: #0c2247de;
-  text-align: center;
-  scrollbar-width: thin;
-}
-.snow-panel h2 { font-size: 22px; color: #ffdb86; }
-.snow-panel p { margin: 6px auto 10px; font-size: 13px; line-height: 1.35; }
-.snow-upgrades { display: grid; gap: 6px; margin-bottom: 12px; }
-.snow-upgrades button, .snow-shop {
-  background: #20486b;
-  color: #fff;
-  border: 1px solid #609fc4;
-  border-radius: 12px;
-  padding: 9px;
-  cursor: pointer;
-  font-weight: 700;
-}
-.snow-upgrades button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  text-align: left;
-  gap: 6px;
-}
-.snow-upgrades small { display: block; font-weight: 400; margin-top: 3px; color: #c9e8fe; }
-.snow-upgrades b { white-space: nowrap; color: #ffdb86; }
-.snow-upgrades button:disabled { background: #182f4a; border-color: #405d80; cursor: default; }
-.snow-upgrades button:disabled b { color: #b6c8dd; }
-.snow-footer { justify-content: space-around; font-weight: 600; }
+.festive[data-date="2026-12-31"] {background: radial-gradient(ellipse at top,#51468e,transparent 80%),#111f47}
+.festive[data-date="2027-01-01"] {background: linear-gradient(150deg,#a5384c,#571f48)}
+.festive > span {font-size: 40px}
+.festive h3 {margin: 8px 0 16px; font-size: 21px}
+.festive label {display:flex; align-items:center; gap:10px; text-align:left; max-width:345px; margin:auto; padding:10px 0; font-size:14px; cursor:pointer}
+.festive input {width:19px;height:19px;flex:none;accent-color:#ffc86b}
+.festive small {display:block;margin-top:14px;color:#ffe6a9}
+.festive b {font-size:clamp(28px,9vw,44px);font-variant-numeric:tabular-nums;color:#ffdc94}
+.festive p {margin:12px auto 0;max-width:320px;line-height:1.55;font-size:15px}
+.festive button {margin-top:16px;background:#ffe09f;color:#5a1933;padding:13px 18px;font-weight:700;border:0;border-radius:20px;cursor:pointer}
