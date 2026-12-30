@@ -13,6 +13,7 @@ on:
       - .github/workflows/auto-update-schedule.yml
 
 permissions:
+  actions: read
   contents: write
   pages: write
   id-token: write
@@ -66,6 +67,20 @@ jobs:
 
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
+
+      - name: Wait for Pages artifact to become available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..12}; do
+            sleep 5
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+              --jq '.artifacts[] | select(.name == "github-pages" and .expired == false) | .id' | grep -q '[0-9]'; then
+              exit 0
+            fi
+          done
+          echo "::error::Pages artifact did not become available within the retry window"
+          exit 1
 
       - name: Publish GitHub Pages
         id: deployment
