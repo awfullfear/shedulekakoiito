@@ -284,6 +284,15 @@ def needs_recent_coverage(data, today_date=None):
         return True
     return count_recent_workdays(data, today) < 3
 
+class NotClassSchedule(ValueError):
+    """The workbook does not have the class schedule layout."""
+
+
+def is_class_workbook(name):
+    return name.lower().endswith('.xlsx') and not re.search(
+        r'зач[её]т|экзамен|сесси[яию]|консультаци', name, re.I)
+
+
 def parse_workbook(file_path, file_name):
     wb = openpyxl.load_workbook(file_path, data_only=True)
     sheet = wb.active or (wb.worksheets[0] if wb.worksheets else None)
@@ -310,7 +319,7 @@ def parse_workbook(file_path, file_name):
 
     if not groups_by_col:
         wb.close()
-        raise ValueError(f'No schedule group columns in {file_name}')
+        raise NotClassSchedule(f'No schedule group columns in {file_name}')
 
     metadata_columns = range(1, min(5, min(groups_by_col)))
     merged_lessons = {}
@@ -520,8 +529,7 @@ def main():
         sync_exams(files)
     except Exception as error:
         print(f'Exam schedule update failed; keeping existing exams: {error}', file=sys.stderr)
-    items = [item for item in files if item['name'].lower().endswith('.xlsx')
-             and not re.search(r'зач[её]т', item['name'], re.I)]
+    items = [item for item in files if is_class_workbook(item['name'])]
     if not items:
         if os.path.isfile(DATA_SCHEDULE_JSON_PATH):
             print('::warning::No class workbook available. Keeping published classes.')
@@ -580,11 +588,24 @@ def main():
     tmpdir = tempfile.mkdtemp(prefix='mabiu_sync_')
     try:
         latest_path = os.path.join(tmpdir, 'latest.xlsx')
-        print('Downloading latest file...')
-        download_file(latest['file'], latest_path)
-
-        print('Parsing latest workbook...')
-        latest_parsed = parse_workbook(latest_path, latest_name)
+        for index, candidate in enumerate(items[:4]):
+            name = candidate['name']
+            print(f'Checking class workbook: {name}')
+            download_file(candidate['file'], latest_path)
+            try:
+                latest_parsed = parse_workbook(latest_path, name)
+            except NotClassSchedule as error:
+                print(f'::warning::Skipping unrelated workbook: {error}')
+                continue
+            latest_name = name
+            latest_sig = f"{name}|{candidate.get('modified') or ''}"
+            items = items[index:]
+            break
+        else:
+            if existing_data:
+                print('::warning::No matching class workbook. Keeping published classes.')
+                return
+            raise RuntimeError('No valid class workbook or saved schedule')
 
         merged = merge_schedules(existing_data, latest_parsed, cutoff_str)
 

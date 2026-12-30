@@ -395,7 +395,7 @@ async function sync() {
 
   const data = await resp.json();
   const items = (data._embedded && data._embedded.items) || [];
-  const xlsxFiles = items.filter(it => (it.name || '').toLowerCase().endsWith('.xlsx') && it.file);
+  const xlsxFiles = items.filter(it => !/зач[её]т|экзамен|сесси[яию]|консультаци/i.test(it.name) && (it.name || '').toLowerCase().endsWith('.xlsx') && it.file);
 
   if (!xlsxFiles.length) {
     console.log('No .xlsx files found on disk.');

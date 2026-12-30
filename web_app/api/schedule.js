@@ -445,7 +445,7 @@ module.exports = async function handler(req, res) {
 
         const diskData = await apiResp.json();
         const items = (diskData._embedded && diskData._embedded.items) || [];
-        const xlsxItems = items.filter(it => (it.name || '').toLowerCase().endsWith('.xlsx') && it.file);
+        const xlsxItems = items.filter(it => !/зач[её]т|экзамен|сесси[яию]|консультаци/i.test(it.name) && (it.name || '').toLowerCase().endsWith('.xlsx') && it.file);
 
         if (!xlsxItems.length) {
             return res.status(404).json({ error: 'No .xlsx files found on Yandex Disk' });

@@ -2402,7 +2402,7 @@ async function loadLiveSchedule() {
 
     if (diskJson) {
       const items = diskJson._embedded?.items || [];
-      const xlsxFiles = items.filter(it => it.name && it.name.match(/\.(xlsx|xls)$/i) && it.file);
+      const xlsxFiles = items.filter(it => !/зач[её]т|экзамен|сесси[яию]|консультаци/i.test(it.name) && it.name && it.name.match(/\.(xlsx|xls)$/i) && it.file);
       if (xlsxFiles.length > 0) {
         xlsxFiles.sort((a, b) => new Date(b.modified || 0) - new Date(a.modified || 0));
         const latestFile = xlsxFiles[0];
